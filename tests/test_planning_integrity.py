@@ -111,4 +111,27 @@ class PlanningIntegrityTests(unittest.TestCase):
         self.assertGreater(count,0)
         check_styles(compile_formatting({'globalStyles':{'fontSize':'12'},'manage_measures':[]},{})['state'])
 
+    def test_model_aware_repair_accepts_native_measure_filter_sort_descriptors(self):
+        from runtime.planning_presentation import build_application
+        model=load(ROOT/'assets/fixtures/model.json')
+        built=build_application(model,load(ROOT/'assets/fixtures/finance-spec.json'))
+        identity=built['identities'][0]
+        path=f"sheets/{identity['sheetId']}/visuals/{identity['visualId']}/properties.json"
+        props=built['raw'][path]['properties']
+        repaired=repair_properties(props,model)['properties']
+        self.assertEqual(repaired,props)
+        check_properties(repaired,model)
+
+    def test_measure_sort_support_does_not_allow_measure_groupings_or_unknown_fields(self):
+        model={'fields':[dict(id='Region[Country]',tableName='Region',columnName='Country',columnType='Column'),
+                         dict(id='Metrics[Units]',tableName='Metrics',columnName='Units',columnType='Measure')]}
+        props=example()
+        props['visualState']['filters'][0]['sort']={'columnId':'Metrics[Missing]','columnName':'Missing'}
+        with self.assertRaisesRegex(ValueError,'Semantic sort field'):
+            repair_properties(props,model)
+        props=example()
+        props['pivotAssignments'][0]['id']='Metrics[Units]'
+        with self.assertRaisesRegex(ValueError,'Semantic grouping'):
+            repair_properties(props,model)
+
 if __name__=='__main__':unittest.main()

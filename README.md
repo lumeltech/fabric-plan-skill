@@ -15,7 +15,7 @@ runtime to construct, validate and deploy Plan content.
 > skill but are not published: the public create request publishes the Home
 > layout visible to everyone.
 
-The public Create Plan request places each embedded Planning matrix on its dashboard. The original Planning sheet is hidden in Explorer when a visible dashboard embeds it. Its GUID continues to identify the grid for cross-sheet formulas and From Sheets bindings. For wide dashboards, the default layout puts navigation and slicers on the left, the matrix above the charts, and aligns the bottom edges. Supply the inner Reading viewport dimensions to size the layout for a particular display.
+The public Create Plan request places each embedded Planning matrix on its dashboard. The original Planning sheet is hidden in Explorer when a visible dashboard embeds it. Its GUID identifies the portable grid; the bundled client resolves From Sheets source GUIDs to native numeric visual IDs only for a new create, including chart filter cards. Updates retain existing identities. For wide dashboards, the default layout puts navigation and slicers on the left, the matrix above the charts, and aligns the bottom edges. Supply the inner Reading viewport dimensions to size the layout for a particular display.
 
 ## Release layout
 

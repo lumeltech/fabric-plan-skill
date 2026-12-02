@@ -46,6 +46,16 @@ Fabric SQL uses the current row id; OneLake uses measureGuid when id is absent/n
 Current owner-scoped OneLake records may also omit visualId. When present, it
 must agree. Keep the runtime visual ID distinct from the portable definition GUID.
 
+For a **new Plan create**, the bundled HTTP client resolves declared Planning
+source GUIDs to their create-time native decimal-string visual IDs before
+journaling or submission. This includes nested chart and Planning filter-card
+assignments. Already-native source IDs are checked against the declared owner and
+its produced measure; unknown owners, missing outputs and Native companions fail
+locally with `CREATE_SOURCE_REFERENCE`. Measure GUIDs, source IDs, definition
+owners and untouched part bytes are preserved. Keep portable references in the
+authored candidate rather than manually rewriting every filter card. This
+conversion never runs on `updateDefinition`: use fresh exported identities there.
+
 InfoBridge request: sourceType `InfoBridge`, `queryId`, `outputId`, a typed
 `assignment` from the current query metadata, and destination `bucket`. `queries`
 contains the current native records and selected output metadata. Use sqlPk only

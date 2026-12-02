@@ -1,10 +1,10 @@
 import sys, pathlib; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'scripts'))  # runtime/ importable under unittest and pytest
-import decimal, tempfile, unittest
+import decimal, json, os, tempfile, unittest
 from copy import deepcopy
 from unittest.mock import patch
-from runtime.transport import Client
+from runtime.transport import Client, plan_operation
 from runtime.public_alignment import audit_geometry, capture_geometry, check_placements, fresh_matrix_ids
-from runtime.codec import load, save
+from runtime.codec import load, save, pack, unpack, parts
 from runtime.planning_presentation import build_application
 from pathlib import Path
 
@@ -12,6 +12,96 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class PublicDashboardDelivery(unittest.TestCase):
+    def linked_application(self):
+        from runtime.forecast_review import from_sheet_assignment
+        from runtime.chart_filters import reconcile_chart_filters
+        built=build_application(load(ROOT/'assets/fixtures/model.json'),
+                                load(ROOT/'assets/fixtures/finance-spec.json'))
+        raw=built['raw'];identity=built['identities'][0]
+        prefix=f"sheets/{identity['sheetId']}/visuals/{identity['visualId']}/"
+        record=next(c for c in raw[prefix+'dataInput.json']['columns']
+                    if 'DataInput' in c['columnMeta']['measure_type'])
+        record={k:deepcopy(v) for k,v in record.items() if k!='visualId'}
+        assignment=from_sheet_assignment(record,'1','Workforce',bucket='AC')
+        assignment['visualId']=identity['visualId']
+        dashboard=built['dashboardIdentities'][0]
+        path=next(p for p in raw if p.startswith(f"sheets/{dashboard['sheetGuid']}/visuals/")
+                  and p.endswith('/properties.json')
+                  and raw[p]['properties'].get('visualType')==50)
+        props=raw[path]['properties']
+        props['pivotAssignments']=[a for a in props['pivotAssignments'] if a.get('dataRoleType')!='Measure']+[assignment]
+        reconcile_chart_filters(props)
+        return built,path
+
+    def test_create_resolves_portable_sheet_sources_in_charts_and_filter_cards(self):
+        built,path=self.linked_application()
+        raw=built['raw']
+        before=deepcopy(raw);sent=[]
+        def adapter(method,url,headers,body):
+            sent.append(json.loads(body))
+            return {'status':201,'headers':{},'body':{'id':'p'}}
+        with tempfile.TemporaryDirectory() as run,patch.dict(os.environ,{'SOURCE_TEST_TOKEN':'synthetic'}):
+            client=Client('https://api.fabric.microsoft.com/v1','SOURCE_TEST_TOKEN',journal=run,adapter=adapter)
+            plan_operation(client,'w','create',definition=pack(raw),name='Connected',label='create')
+        actual=unpack(sent[0])[path]['properties']
+        self.assertEqual(actual['pivotAssignments'][-1]['visualId'],'1')
+        references=[a for r in actual['superFilterAssignments'] for a in r.get('pivotAssignments',[])
+                    if a.get('sourceType')=='Visual']
+        self.assertTrue(references)
+        self.assertTrue(all(a['visualId']=='1' for a in references))
+        original=parts(pack(raw));outgoing=parts(sent[0])
+        self.assertTrue(all(outgoing[p]==data for p,data in original.items() if not p.endswith('/properties.json')))
+        self.assertEqual(actual['pivotAssignments'][-1]['sourceId'],raw[path]['properties']['pivotAssignments'][-1]['sourceId'])
+        self.assertEqual(raw,before)
+
+    def test_invalid_source_is_refused_before_credentials_journal_or_network(self):
+        for field,value in (('visualId','00000000-0000-4000-8000-000000000001'),
+                            ('visualId','999'),('visualId',{}),('sourceId','999')):
+            built,path=self.linked_application()
+            built['raw'][path]['properties']['pivotAssignments'][-1][field]=value
+            with self.subTest(field=field,value=value),tempfile.TemporaryDirectory() as run:
+                client=Client('https://api.fabric.microsoft.com/v1','UNSET_SOURCE_TEST_TOKEN',journal=run,
+                              adapter=lambda *args:self.fail('Unexpected submission'))
+                with patch.object(client,'_token',side_effect=AssertionError('Credentials requested')), \
+                        self.assertRaisesRegex(ValueError,'CREATE_SOURCE_REFERENCE'):
+                    plan_operation(client,'w','create',definition=pack(built['raw']),name='Connected',label='create')
+                self.assertFalse(list(Path(run).glob('*.intent.json')))
+
+    def test_updates_never_predict_existing_runtime_source_ids(self):
+        built,path=self.linked_application()
+        envelope=pack(built['raw']);sent=[]
+        def adapter(method,url,headers,body):
+            sent.append(json.loads(body))
+            return {'status':200,'headers':{},'body':{}}
+        with tempfile.TemporaryDirectory() as run,patch.dict(os.environ,{'SOURCE_TEST_TOKEN':'synthetic'}):
+            client=Client('https://api.fabric.microsoft.com/v1','SOURCE_TEST_TOKEN',journal=run,adapter=adapter)
+            client.request('POST','/workspaces/w/plans/p/updateDefinition',envelope,label='update')
+        self.assertEqual(unpack(sent[0]),built['raw'])
+
+    def test_create_readback_resolves_numeric_sources_but_rejects_wrong_owner(self):
+        from runtime.authoring_flow import verify_authored
+        from runtime.public_alignment import create_source_references,map_source_visuals
+        built,path=self.linked_application()
+        outgoing=unpack(create_source_references(pack(built['raw'])))
+        identities=fresh_matrix_ids(built['raw']['definition.json']['sheets'])
+        exported=map_source_visuals(outgoing,{v['visualId']:k for k,v in identities.items()})
+        self.assertEqual(verify_authored(exported,outgoing,create_sources=True)['status'],'passed-authored-fields')
+        with self.assertRaisesRegex(ValueError,'READBACK: value'):
+            verify_authored(exported,outgoing)
+        exported[path]['properties']['pivotAssignments'][-1]['visualId']=built['identities'][1]['visualId']
+        with self.assertRaisesRegex(ValueError,'READBACK: value'):
+            verify_authored(exported,outgoing,create_sources=True)
+
+    def test_create_preserves_case_variant_source_part_paths(self):
+        from runtime.public_alignment import create_source_references
+        built,path=self.linked_application()
+        identity=built['identities'][0]
+        source=f"sheets/{identity['sheetId']}/visuals/{identity['visualId']}/dataInput.json"
+        built['raw'][source.upper()]=built['raw'].pop(source)
+        actual=unpack(create_source_references(pack(built['raw'])))
+        self.assertIn(source.upper(),actual)
+        self.assertEqual(actual[path]['properties']['pivotAssignments'][-1]['visualId'],'1')
+
     def test_default_definition_contains_all_visual_rectangles(self):
         built = build_application(load(ROOT/'assets/fixtures/context-dashboard-model.json'),
                                   load(ROOT/'assets/fixtures/context-dashboard-spec.json'))

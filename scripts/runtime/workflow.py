@@ -59,7 +59,14 @@ def publish_application(config,authored,run):
             home['error']=error
     else:
         home['persistence']='not-applicable'
-    return {'planId':plan,'home':home,'dashboards':dashboards,'import':created.get('status')}
+    readback={'status':'not-checked','reason':home['persistence']}
+    if home['persistence']=='present-in-saved-read':
+        from .authoring_flow import verify_saved_definition
+        report=verify_saved_definition(load(run/'saved-definition.json'),raw,create_sources=True)
+        save(run/'saved-verification.json',report)
+        readback={'status':report['status'],'definition':'saved-definition.json','verification':'saved-verification.json',
+                  **({'error':report['error']} if report.get('error') else {})}
+    return {'planId':plan,'home':home,'dashboards':dashboards,'import':created.get('status'),'savedDefinition':readback}
 
 def preflight(spec):
     requested=spec.get('requiredCapabilities')
@@ -114,6 +121,7 @@ def home_readback(client,workspace,plan,authored):
     """
     try:
         raw=unpack(fresh_export(client,workspace,plan,'home-readback')['body'])
+        save(client.journal.parent/'saved-definition.json',raw)
     except (OSError,ValueError,RuntimeError,KeyError,TypeError,AttributeError) as error:
         return 'read-failed','Home readback could not read the saved definition of '+plan+': '+str(error)
     try:
@@ -172,11 +180,14 @@ def provision(config,model,spec,run):
             'error':home['error'].rstrip('. ')+'; the Plan ID and run directory stay usable: the same command re-reads without creating a second Plan.'}]
     else:
         phase_errors=[]
+    if delivery['savedDefinition']['status']=='failed':
+        phase_errors.append({'phase':'definition-readback','status':'failed','error':delivery['savedDefinition']['error']})
     defaults=require_delivery_phases(authored,home_visible=home['show'],dashboard_geometry=[d['sheetGuid'] for d in dashboards],
         dashboard_visibility=[s['recordGuid'] for s in authored['raw']['definition.json']['sheets'] if s['sheetType']=='REPORTING' and not s['isHidden']])
     evidence={'planId':plan,'construction':'passed','mandatoryDefaults':defaults,'import':delivery.get('import'),
         'visibilitySource':'public-create','dashboardIntent':'dashboard-intent.json',
-        'home':home,'dashboards':dashboards,'calculation':'not-tested','inputEdits':'not-tested','connectedPropagation':'not-tested','rendering':'not-tested',
+        'home':home,'dashboards':dashboards,'savedDefinition':delivery['savedDefinition'],
+        'calculation':'not-tested','inputEdits':'not-tested','connectedPropagation':'not-tested','rendering':'not-tested',
         'completion':'Supported application saved; evaluate retained scope and runtime checks separately',
         'coverage':scope['coverage'],'originalScopeComplete':scope['completeOriginalScope'] and not phase_errors,'phaseErrors':phase_errors}
     save(run/'acceptance.json',evidence);return evidence

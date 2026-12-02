@@ -251,6 +251,7 @@ class WorkflowRegressionTests(unittest.TestCase):
         directory = self.directory / 'publish-resume'
         directory.mkdir()
         save(directory / 'created-plan.json', {'status': 201, 'body': {'id': 'synthetic-plan'}})
+        save(directory / 'saved-definition.json', authored['raw'])
         with patch('runtime.workflow.Client'), \
                 patch('runtime.workflow.home_readback', return_value=('present-in-saved-read', None)), \
                 patch('runtime.workflow.plan_operation') as create:
@@ -358,6 +359,12 @@ class WorkflowRegressionTests(unittest.TestCase):
         self.assertEqual(result['home']['content'], 'passed-in-definition')
         self.assertEqual(result['home']['persistence'], 'present-in-saved-read')
         self.assertEqual(server.reads, 1)
+        self.assertEqual(result['savedDefinition']['status'], 'passed-authored-definition')
+        saved = load(self.directory / 'public-only' / result['savedDefinition']['definition'])
+        verification = load(self.directory / 'public-only' / result['savedDefinition']['verification'])
+        self.assertEqual(saved, server.raw)
+        self.assertEqual(verification['geometry']['status'], 'passed')
+        self.assertEqual(verification['authoredFields']['status'], 'passed-authored-fields')
         self.assertEqual(result['phaseErrors'], [])
         self.assertTrue(result['originalScopeComplete'])
         self.assertEqual(result['dashboards'][0]['geometrySource'], 'public-create')
@@ -367,6 +374,40 @@ class WorkflowRegressionTests(unittest.TestCase):
         self.assertEqual(published_home(server.raw), roles[0]['layoutData'])
         intent = load(self.directory / 'public-only' / 'dashboard-intent.json')
         self.assertEqual(audit_geometry(server.raw, intent)['status'], 'passed')
+
+    def test_saved_schema_additions_are_separate_and_authored_drift_still_fails(self):
+        for drift in (False, True):
+            server = WorkflowServer()
+            public = server.public
+            def export(method, url, headers, body):
+                response = public(method, url, headers, body)
+                if url.endswith('/getDefinition'):
+                    raw = unpack(response['body'])
+                    raw['connectedPlanning/infobridge.json'] = {
+                        '$schema': 'https://developer.microsoft.com/json-schemas/fabric/item/plan/definition/ConnectedPlanning/Infobridge/1.0.0/schema.json',
+                        'linkedQueries': [], 'queryGroups': [], 'sources': []}
+                    raw['.platform'] = {
+                        '$schema': 'https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json',
+                        'metadata': {'type': 'Plan', 'displayName': 'Synthetic'},
+                        'config': {'version': '2.0', 'logicalId': '00000000-0000-0000-0000-000000000000'}}
+                    if drift:
+                        path = next(p for p in raw if p.endswith('/dataInput.json'))
+                        raw[path]['columns'][0]['name'] = 'Unexpected rename'
+                    response['body'] = pack(raw)
+                return response
+            server.public = export
+            with self.subTest(drift=drift):
+                directory = self.directory / ('saved-drift' if drift else 'saved-additions')
+                result = self.run_workflow(server, directory)
+                report = load(directory / result['savedDefinition']['verification'])
+                self.assertEqual(result['originalScopeComplete'], not drift)
+                self.assertEqual(report['status'], 'failed' if drift else 'passed-authored-definition')
+                additions = {row['path']: row['status'] for row in report['serviceAddedParts']}
+                self.assertEqual(additions['connectedPlanning/infobridge.json'], 'schema-conflict')
+                self.assertEqual(additions['.platform'], 'schema-gap')
+                self.assertEqual((server.reads, server.creates, server.updates), (1, 1, 0))
+                if drift:
+                    self.assertEqual(result['phaseErrors'][0]['phase'], 'definition-readback')
 
     def test_role_specific_home_stays_local_and_is_reported(self):
         from runtime.home_fit import published_home

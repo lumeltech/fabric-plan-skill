@@ -27,6 +27,46 @@ class ForecastTests(unittest.TestCase):
     def test_formula_is_editable_default_not_readonly_method(self):
         c=self.make(openDefault={'Formula':'COLUMN.ADDMONTH(-1) * 1.1'})
         self.assertEqual(c['open_period_config']['method'],{'DataInput':{'Formula':'COLUMN.ADDMONTH(-1) * 1.1'}})
+
+    def test_editable_open_defaults_pass_public_definition_validation(self):
+        from runtime.construct import schema
+        from runtime.codec import pack,unpack
+        from runtime.validate import require_public_schema_acceptance
+        for default in ({'Formula':'COLUMN.ADDMONTH(-1)'},{'Measure':'actual'},{'StaticValue':0.125}):
+            config=self.make(openDefault=default)
+            mid='123456789012345'
+            record={'measureGuid':mid,'name':'Outlook','dataInputType':6,'boundToFilterContext':10,
+                'visualId':'10000000-0000-4000-8000-000000000001',
+                'columnMeta':{'id':mid,'label':'Outlook','data_type':'Number',
+                    'measure_type':{'Forecast':config}}}
+            raw={'sheets/s/visuals/v/dataInput.json':{
+                '$schema':schema('Planning/DataInput'),'columns':[record]}}
+            before=copy.deepcopy(raw)
+            with self.subTest(default=default):
+                require_public_schema_acceptance(raw)
+                require_public_schema_acceptance(unpack(pack(raw)))
+                self.assertEqual(raw,before)
+
+    def test_public_validation_rejects_malformed_forecast_defaults(self):
+        from runtime.construct import schema
+        from runtime.validate import require_public_schema_acceptance,schema_report
+        for default in ({'Measure':'not-an-id'},{'StaticValue':True},{'Unknown':'x'},{'Formula':5}):
+            config=self.make()
+            config['open_period_config']['method']={'DataInput':default}
+            raw={'sheets/s/visuals/v/dataInput.json':{'$schema':schema('Planning/DataInput'),
+                'columns':[{'measureGuid':'1','visualId':'10000000-0000-4000-8000-000000000001',
+                            'name':'Outlook','dataInputType':6,'boundToFilterContext':10,
+                            'columnMeta':{'id':'1','label':'Outlook','data_type':'Number',
+                                          'measure_type':{'Forecast':config}}}]}}
+            with self.subTest(default=default):
+                self.assertEqual(schema_report(raw)[0]['status'],'schema-conflict')
+                with self.assertRaisesRegex(ValueError,'PUBLIC_SCHEMA_VALIDATION'):
+                    require_public_schema_acceptance(raw)
+
+    def test_native_formula_period_method_remains_valid(self):
+        config=self.make()
+        config['open_period_config']['method']={'Formula':'M_123456789012345 * 1.1'}
+        validate_forecast_config(config)
     def test_reference_cube_binding_survives_forecast_reconstruction(self):
         c=self.make(referenceForecast={
             'cube_partition_measure_id':'701',

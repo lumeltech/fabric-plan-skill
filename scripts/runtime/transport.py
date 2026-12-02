@@ -84,6 +84,9 @@ class Client:
     def request(self,method,route,body=None,label=None,content_type='application/json',accept=None):
         method=method.upper()
         target = self.check_url(route if route.startswith('https://') else self.base+'/'+route.lstrip('/'))
+        if method=='POST' and re.fullmatch(r'/v1/workspaces/[^/]+/plans/?',urllib.parse.urlsplit(target).path):
+            from .public_alignment import create_source_references
+            body=create_source_references(loads(body) if isinstance(body,bytes) else body)
         from .planning_integrity import guard_write
         guard_write(method,route,body)
         token=self._token()

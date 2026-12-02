@@ -1,5 +1,82 @@
 """Author dashboard geometry in the public Plan definition and re-check a saved export against it."""
-import decimal
+import copy, decimal
+
+
+def map_source_visuals(value, identities):
+    """Translate only typed From Sheets references, including nested filter cards."""
+    out = copy.deepcopy(value)
+    def walk(item):
+        if isinstance(item, dict):
+            if item.get('sourceType') == 'Visual' and isinstance(item.get('visualId'), str) and item['visualId'] in identities:
+                item['visualId'] = identities[item['visualId']]
+            for child in item.values():
+                walk(child)
+        elif isinstance(item, list):
+            for child in item:
+                walk(child)
+    walk(out)
+    return out
+
+
+def create_source_references(body):
+    """Resolve new-item native source IDs without changing retained part bytes."""
+    from .codec import parts, loads, patch, sha
+    if not isinstance(body, dict) or not isinstance(body.get('definition'), dict):
+        return body
+    decoded = parts(body)
+    if 'definition.json' not in decoded:
+        return body
+    root = loads(decoded['definition.json'].decode('utf-8-sig'))
+    identities = fresh_matrix_ids(root['sheets'])
+    native = {entry['visualId']: guid for guid, entry in identities.items()}
+    owners = {}
+    paths = {path.casefold(): path for path in decoded}
+    for sheet in root['sheets']:
+        for visual in sheet['workloadItemEntityVisuals']:
+            guid = visual['visualId']
+            if visual.get('isEmbedded') or guid not in identities:
+                continue
+            path = f'sheets/{sheet["recordGuid"]}/visuals/{guid}/dataInput.json'
+            owners[guid] = path
+    columns = {}
+    changes = {}
+    def check(item):
+        if isinstance(item, dict):
+            if item.get('sourceType') == 'Visual':
+                visual = item.get('visualId')
+                if not isinstance(visual, str):
+                    raise ValueError('CREATE_SOURCE_REFERENCE: source visualId must be a string')
+                guid = native.get(visual, visual)
+                if guid not in owners:
+                    raise ValueError('CREATE_SOURCE_REFERENCE: unresolved Planning source visual '+visual)
+                if guid not in columns:
+                    path = paths.get(owners[guid].casefold())
+                    if path is None:
+                        raise ValueError('CREATE_SOURCE_REFERENCE: missing source records for '+guid)
+                    source = loads(decoded[path].decode('utf-8-sig'))
+                    if not isinstance(source, dict) or not isinstance(source.get('columns'), list):
+                        raise ValueError('CREATE_SOURCE_REFERENCE: invalid source records for '+guid)
+                    columns[guid] = source['columns']
+                key = item.get('sourceId')
+                from .measure_bindings import record_kind, sheet_column_id
+                records = [r for r in columns[guid] if sheet_column_id(r) == key]
+                if len(records) != 1 or record_kind(records[0]) not in ('DataInput', 'Formula', 'Forecast'):
+                    raise ValueError('CREATE_SOURCE_REFERENCE: unresolved produced measure '+str(key))
+            for child in item.values():
+                check(child)
+        elif isinstance(item, list):
+            for child in item:
+                check(child)
+    mapping = {guid: entry['visualId'] for guid, entry in identities.items()}
+    for path, data in decoded.items():
+        if not path.endswith('/properties.json'):
+            continue
+        value = loads(data.decode('utf-8-sig'))
+        check(value)
+        normalized = map_source_visuals(value, mapping)
+        if normalized != value:
+            changes[path] = normalized
+    return patch(body, changes, {path: sha(decoded[path]) for path in changes}) if changes else body
 
 
 def geometry(rectangle):

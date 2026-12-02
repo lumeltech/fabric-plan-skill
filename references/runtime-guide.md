@@ -1,5 +1,14 @@
 # Build and inspect a Planning definition
 
+## Contents
+
+- [Construction](#construction)
+- [Saved-definition verification](#saved-definition-verification)
+- [Saved dashboard geometry](#saved-dashboard-geometry)
+- [Public Fabric operations](#public-fabric-operations)
+
+## Construction
+
 Start with the business grain, not a template. For each sheet record who enters
 which value, at what entity and period, in which units, and how a reviewer
 should total it. Keep approval, access policy and scenario lifecycle as explicit
@@ -44,7 +53,9 @@ declares, every sheet binding points at the intended visual identity, each
 dashboard carries the geometry its visuals need, and the import-contract
 coverage report leaves no part unresolved.
 
-**Read a write back from saved identities.** Compare the export with the
+## Saved-definition verification
+
+Compare the export with the
 intended change, not with the draft directory. Keep native numeric identities
 as decimal strings; a re-encoded JSON number reads as a different ID. A field's
 placement says where a grid appears, while its source owner and measure say
@@ -63,14 +74,36 @@ authored embed placement there is content that must survive the write. Passing m
 authored fields survived, not that formulas evaluate, stored values persist or
 geometry is correct.
 
-**Compare a saved dashboard with the geometry that was reviewed.** `runtime.public_alignment.capture_geometry`
+For a new application, `publish_application` and `provision` reuse the single fresh
+Home export as `saved-definition.json`. `saved-verification.json` checks authored
+fields, authored-part schemas and the reviewed dashboard geometry; `savedDefinition`
+in the delivery evidence names both files. Do not fetch a second export for these
+same checks. A failed read or comparison remains a finding; resuming re-reads the
+same Plan without another create.
+
+The reusable `runtime.authoring_flow.verify_saved_definition` reports schemas of
+service-added parts separately under `serviceAddedParts`. Empty service-added
+InfoBridge/writeback companions and an unbundled platform schema remain visible
+conflicts or gaps, not malformed authored content. The success status is only
+`passed-authored-definition`; review those additional rows separately. Authored
+schema conflicts still block publication and readback acceptance.
+
+Only when comparing a new create, pass `create_sources=True` to either readback
+helper to reconcile native numeric From Sheets IDs with exported portable GUIDs.
+Never use create-time ordinals to reinterpret an existing Plan update.
+
+## Saved dashboard geometry
+
+`runtime.public_alignment.capture_geometry`
 records, per page, the matrix each embed resolves to, each placement entry and tile rectangle and the
 canvas, keyed by identity. `provision` writes it as `dashboard-intent.json`; `audit-definition` captures it
 with `--capture-intent` to a path you name and compares a later export with `--intent` through
 `runtime.public_alignment.audit_geometry`, reporting moved, added, removed, reparented, collapsed or
 off-canvas visuals, an ambiguous owner and canvas drift. Capture and compare must be separate reads.
 
-**Public Fabric operations.** `api export` calls `getDefinition` for the
+## Public Fabric operations
+
+`api export` calls `getDefinition` for the
 selected workspace and Plan. `api create` takes a new name and complete
 definition; `api update` targets an existing Plan with `updateDefinition`.
 `api list` and `api get` read Plan metadata. Creating an empty Plan, renaming a Plan

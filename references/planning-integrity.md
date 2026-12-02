@@ -71,6 +71,11 @@ selected filter members, measure labels, formulas, From Sheets source names/IDs,
 periods, input locks, data records or sheet grain. An existing storage-key change
 remains a separate migration concern under the dimension leaf keys guide.
 
+Filter sort descriptors can name a current model Measure as well as a Column.
+Model-aware repair validates that exact field without treating it as a grouping;
+row/column dimensions and semantic grouping assignments still require Columns.
+Unknown sort fields remain errors.
+
 ## Executable enforcement and save boundary
 
 The constructor normalizes and checks newly generated Planning properties.

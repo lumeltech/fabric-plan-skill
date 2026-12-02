@@ -5,6 +5,7 @@ Time-extension axes carry explicit calendar roles.
 No current-date inference, synthetic baseline, or alternative input-measure emulation.
 """
 from datetime import date, datetime, time, timedelta, timezone
+from decimal import Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import calendar, copy, json, math, os, re, shutil, subprocess
 from .identity import native_id
@@ -17,7 +18,7 @@ def validate_forecast_config(config):
     if not required<=config.keys():
         raise ValueError('Incomplete Forecast configuration')
     version=config['forecast_version']
-    if isinstance(version,bool) or not isinstance(version,(int,float)) or not math.isfinite(version):
+    if isinstance(version,bool) or not isinstance(version,(int,float,Decimal)) or not math.isfinite(version):
         raise ValueError('forecast_version must be a finite number')
     period=config['forecast_period']
     if not isinstance(period,dict) or not isinstance(period.get('start'),str) or not isinstance(period.get('end'),str):
@@ -54,8 +55,8 @@ def validate_forecast_config(config):
         if not isinstance(value,dict) or not isinstance(value.get('method'),dict) or len(value['method'])!=1:
             raise ValueError(key+' requires one tagged method')
         method,argument=next(iter(value['method'].items()))
-        if method=='Formula' and not isinstance(argument,str):
-            raise ValueError(key+' Formula requires a string')
+        if method=='Formula':
+            if not isinstance(argument,str):raise ValueError(key+' Formula requires a string')
         elif method=='LinkToMeasure':
             native_id(argument)
         elif method=='DataInput':
@@ -68,7 +69,7 @@ def validate_forecast_config(config):
                 elif tag=='Measure':
                     native_id(default)
                 elif tag=='StaticValue':
-                    if isinstance(default,bool) or not isinstance(default,(int,float)) or not math.isfinite(default):
+                    if isinstance(default,bool) or not isinstance(default,(int,float,Decimal)) or not math.isfinite(default):
                         raise ValueError(key+' StaticValue requires a finite number')
                 else:raise ValueError('Unsupported Forecast DataInput default')
         else:raise ValueError('Unsupported Forecast period method')
@@ -214,7 +215,7 @@ def forecast_config(spec, ids, kinds, *, columns, time_levels=None):
         elif tag=='Measure':
             if v not in ids: raise ValueError('Unresolved open-period default measure')
             value={tag:ids[v]}
-        elif tag=='StaticValue' and isinstance(v,(int,float)) and not isinstance(v,bool): value={tag:v}
+        elif tag=='StaticValue' and isinstance(v,(int,float,Decimal)) and not isinstance(v,bool): value={tag:v}
         else: raise ValueError('Unsupported Forecast open default')
     else: raise ValueError('Open default must be None, Formula, Measure or StaticValue')
     reference=spec.get('referenceForecast') or {}

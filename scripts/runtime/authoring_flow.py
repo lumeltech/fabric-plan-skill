@@ -120,13 +120,17 @@ def contains(actual,expected,path='authored'):
     elif actual!=expected:raise ValueError('READBACK: value '+path)
 
 
-def verify_authored(actual,expected):
+def verify_authored(actual,expected,*,create_sources=False):
     """Read a saved export back against what was authored, resolving identity by record.
 
     Sheet and visual enumeration order are not evidence, so sheets match on recordGuid and visuals
     on visualId. Authored fields surviving the write says nothing about formula evaluation, stored
-    cell values or dashboard geometry.
+    cell values or dashboard geometry. Only a new create may resolve ordinal source IDs.
     """
+    if create_sources:
+        from .public_alignment import fresh_matrix_ids,map_source_visuals
+        source_ids={entry['visualId']:guid for guid,entry in fresh_matrix_ids(expected['definition.json']['sheets']).items()}
+        actual=map_source_visuals(actual,source_ids);expected=map_source_visuals(expected,source_ids)
     root=actual['definition.json'];want=expected['definition.json']
     if 'semanticModelReference' in want:
         contains(root.get('semanticModelReference'),want['semanticModelReference'],'semanticModelReference')
@@ -166,3 +170,21 @@ def verify_authored(actual,expected):
     return {'status':'passed-authored-fields','sheets':len(declared),'parts':len(expected)-1,
             'visuals':visuals,'nativeCalculation':'not-tested','dashboardGeometry':'not-checked',
             'runtime':'not-run'}
+
+
+def verify_saved_definition(actual,expected,*,create_sources=False):
+    """Keep authored acceptance separate from schemas of service-added companions."""
+    from .validate import require_public_schema_acceptance,schema_report
+    from .public_alignment import capture_geometry,audit_geometry
+    result={'status':'passed-authored-definition',
+            'serviceAddedParts':schema_report({p:v for p,v in actual.items() if p not in expected}),
+            'runtime':'not-tested'}
+    try:
+        result['authoredFields']=verify_authored(actual,expected,create_sources=create_sources)
+        result['authoredSchemas']=require_public_schema_acceptance({p:actual[p] for p in expected})
+        result['geometry']=audit_geometry(actual,capture_geometry(expected))
+        if result['geometry']['status']!='passed':
+            raise ValueError('READBACK: dashboard geometry differs: '+'; '.join(result['geometry']['findings']))
+    except (ValueError,KeyError) as error:
+        result.update(status='failed',error=str(error))
+    return result

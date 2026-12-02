@@ -122,12 +122,12 @@ def _names(properties,repair,model=None):
             if remove:obj.pop(key,None)
             else:obj[key]=copy.deepcopy(value)
         else:errors.append(path+'/'+key)
-    def canonical(key):
+    def canonical(key,*,grouping=True):
         table,col=_field(key)
         if fields is not None:
             f=fields.get(key)
-            if not f or f.get('columnType')!='Column' or (table,col)!=(f['tableName'],f['columnName']):
-                raise ValueError('Semantic grouping is not in current model: '+key)
+            if not f or f.get('columnType') not in (('Column',) if grouping else ('Column','Measure')) or (table,col)!=(f['tableName'],f['columnName']):
+                raise ValueError(('Semantic grouping' if grouping else 'Semantic sort field')+' is not in current model: '+key)
         return table,col
     def walk(x,path='properties'):
         if isinstance(x,list):
@@ -165,7 +165,7 @@ def _names(properties,repair,model=None):
                 expected=query_fields.get((str(x['queryId']),x['columnId']))
                 if expected is None or x['columnName']!=expected:raise ValueError('Query sort descriptor does not match its assigned output')
             else:
-                _,col=canonical(x['columnId']);change(x,'columnName',col,path)
+                _,col=canonical(x['columnId'],grouping=False);change(x,'columnName',col,path)
         if all(isinstance(x.get(k),list) for k in ('columnIds','columnNames','tableNames','sourceType','columnType')):
             lengths={len(x[k]) for k in ('columnIds','columnNames','tableNames','sourceType','columnType')}
             if len(lengths)!=1:raise ValueError('Filter field arrays have inconsistent lengths')

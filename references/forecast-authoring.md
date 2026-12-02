@@ -11,6 +11,14 @@ For example, with an existing `actual` key in the same sheet:
  "start":"2026-01-01","end":"2026-12-31"}
 ```
 
+For editable open-period defaults, supply `openDefault` as `{"Formula":"..."}`,
+`{"Measure":"existing-key"}` or `{"StaticValue":0.125}`. The native method remains
+`DataInput` with that tagged default, not a read-only `Formula` or `LinkToMeasure`
+method. Public-schema checking validates the native configuration first, then
+normalizes only its checking copy for the older pinned string-only contract.
+`passed-native-extension` does not replace or strip the emitted default. Invalid
+tags, nonnumeric constants and unresolved measure IDs still fail validation.
+
 Use ordered calendar fields, not alphabetical month captions. The default axis is
 Year then Quarter then Month in Columns with the business dimensions on Rows. If fields such
 as `Calendar[FY]` and `Calendar[FQ]` are not self-describing, set sheet

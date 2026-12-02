@@ -368,6 +368,15 @@ def public_schema_view(path,obj):
                     item['data_type']='Text';normalized=True
                 if isinstance(item.get('VisualColumn'),dict) and set(item['VisualColumn'])=={'Formula'} and isinstance(item['VisualColumn']['Formula'],dict):
                     item['Formula']=item.pop('VisualColumn')['Formula'];normalized=True
+                if isinstance(item.get('Forecast'),dict):
+                    from .forecast import validate_forecast_config
+                    forecast=item['Forecast']
+                    try:validate_forecast_config(forecast)
+                    except ValueError as error:raise Invalid('Invalid native Forecast: '+str(error)) from error
+                    for key in ('open_period_config','closed_period_config'):
+                        method=(forecast.get(key) or {}).get('method',{})
+                        if isinstance(method.get('DataInput'),dict):
+                            method['DataInput']='Blank';normalized=True
                 policy=item.get('allow_input')
                 if policy=='Edit' or (isinstance(policy,dict) and set(policy)=={'BasedOnFormula'} and
                                      isinstance(policy['BasedOnFormula'],str) and policy['BasedOnFormula']):
@@ -425,8 +434,8 @@ def schema_report(raw):
     for path,obj in raw.items():
         expected=schema('ConnectedPlanning/Infobridge') if path=='connectedPlanning/infobridge.json' else None
         if expected is None and (not isinstance(obj,dict) or '$schema' not in obj): result.append({'path':path,'status':'uncovered','reason':'No declared schema'}); continue
-        candidate,extensions=public_schema_view(path,obj) if isinstance(obj,dict) else (obj,[])
         try:
+            candidate,extensions=public_schema_view(path,obj) if isinstance(obj,dict) else (obj,[])
             s.check(candidate,expected or candidate['$schema'])
             result.append({'path':path,'status':'passed-native-extension' if extensions else 'passed-public-schema',
                            **({'reason':'; '.join(extensions)} if extensions else {})})

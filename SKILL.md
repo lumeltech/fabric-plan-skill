@@ -49,7 +49,7 @@ A live command reads its token from the environment variable named by the destin
 2. Narrow the topic with `python scripts/plan.py discover "business request"` (top 3 matches; `--limit N` or `--all` for more) or choose a guide below, then read only that guide. `python scripts/plan.py --help` lists commands; a subcommand's `--help` lists its arguments.
 3. Construct and validate a local candidate, then clear the runtime guide's pre-write checks before any workspace write.
 4. Use only the documented **public Fabric APIs**. Create and update need explicit write authorization for the named destination and recheck the reviewed baseline, stopping on drift. Creating an empty Plan, renaming a Plan and deleting a Plan belong to plan-cli.
-5. Export the result and compare it with the intended changes using saved identities, keeping native numeric identities as decimal strings.
+5. Compare saved exports with intended changes using saved identities and decimal-string IDs. New publication reuses its Home export for fields, schemas and geometry; inspect saved-verification.json before exporting again.
 6. After a failed write, read back current state before retrying; do not assume rollback. Report built, validated, persisted and verified outcomes separately.
 
 ## Packaging and publication boundary

@@ -90,7 +90,13 @@ TEXT_SUFFIXES = {".md", ".json", ".py", ".yml", ".yaml", ".txt", ".cjs", ".js"}
 # +11 lines: restore live JetStream/XmlaClient vocabulary (minimum/maximum) in identity.py and
 # normalize minimum/maximum -> min/max only inside validate.public_schema_view for the stale
 # pinned Planning/Properties schema.
-RUNTIME_CEILINGS = {"modules": 75, "lines": 10446, "subcommands": 49}
+# +123 lines: resolve and validate native From Sheets source IDs only at the new-create
+# boundary, including nested filter cards, without changing measure IDs or retained bytes.
+# Reuse the fresh Home export for authored-field/schema and saved-geometry acceptance,
+# reporting service-added schema gaps separately. Validate tagged editable Forecast defaults
+# on the checking copy, with lossless decimal constants and explicit create-only readback.
+# No module, subcommand or route was added.
+RUNTIME_CEILINGS = {"modules": 75, "lines": 10569, "subcommands": 49}
 
 
 def cli_subcommands():
