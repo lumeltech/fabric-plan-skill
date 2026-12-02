@@ -180,6 +180,8 @@ def verify_saved_definition(actual,expected,*,create_sources=False):
             'serviceAddedParts':schema_report({p:v for p,v in actual.items() if p not in expected}),
             'runtime':'not-tested'}
     try:
+        from .blend import validate_blend_references
+        result['blendReferences']=validate_blend_references(actual)
         result['authoredFields']=verify_authored(actual,expected,create_sources=create_sources)
         result['authoredSchemas']=require_public_schema_acceptance({p:actual[p] for p in expected})
         result['geometry']=audit_geometry(actual,capture_geometry(expected))

@@ -258,10 +258,10 @@ def validate_plan(raw):
             # (including filter-card copies nested under superFilterAssignments). Rejecting aliases
             # outside that set avoids unparseable values and unreconcilable measure identities.
             vprops=(raw[p+'properties.json'].get('properties') or {})
-            for a in [*(vprops.get('pivotAssignments') or []),
-                      *(x for reg in (vprops.get('superFilterAssignments') or []) for x in (reg.get('pivotAssignments') or []))]:
-                if a.get('aggregationType') is not None and a['aggregationType'] not in SOURCE_AGGREGATIONS: raise ValueError('aggregationType is outside the live product set: '+str(a['aggregationType']))
             if v['visualType']=='PLANNING':
+                for a in [*(vprops.get('pivotAssignments') or []),
+                          *(x for reg in (vprops.get('superFilterAssignments') or []) for x in (reg.get('pivotAssignments') or []))]:
+                    if a.get('aggregationType') is not None and a['aggregationType'] not in SOURCE_AGGREGATIONS: raise ValueError('aggregationType is outside the live product set: '+str(a['aggregationType']))
                 for companion in (p+'dataInput.json',base+'commentSettings.json'):
                     if companion not in raw: raise ValueError('Missing Planning companion '+companion)
                 props=raw[p+'properties.json']['properties']; vs=props['visualState']; regs=vs['manage_measures']; cols=raw[p+'dataInput.json']['columns']
@@ -318,13 +318,17 @@ def validate_plan(raw):
     if 'connectedPlanning/infobridge.json' in raw:
         from .bridge import validate_graph
         validate_graph(raw['connectedPlanning/infobridge.json'])
+    from .blend import validate_blend_references
+    blends = validate_blend_references(raw)
     props=raw['planProperties.json']['properties']; bookmarks=props.get('bookmarks',[]); slugs=set()
     for b in bookmarks:
         bm=b['cloudMeta']['bookmarkMeta']; slug=b['bookmarkSlug']
         if slug in slugs or slug!=bm['bookmarkSlug'] or bm['activePageId'] not in seen: raise ValueError('Invalid public bookmark identity/page')
         slugs.add(slug)
         if not set(b['cloudMeta']['bookmarkVisualMeta'])<=owners.keys(): raise ValueError('Bookmark visual unresolved')
-    return {'status':'passed-structural-invariants','sheets':len(sheets),'directVisuals':len(owners),'measureRecords':n,'publicBookmarks':len(bookmarks),'nativeRuntime':'not-run'}
+    return {'status':'passed-structural-invariants','sheets':len(sheets),'directVisuals':len(owners),'measureRecords':n,'publicBookmarks':len(bookmarks),
+            'blendAssignments':blends['assigned'],'blendDefinitions':blends['definitions'],'blendMappings':blends['mappings'],
+            'nativeRuntime':'not-run'}
 
 def public_schema_view(path,obj):
     """Normalize reviewed native extensions only for historical public schemas."""

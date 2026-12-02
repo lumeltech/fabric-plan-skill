@@ -808,12 +808,14 @@
     },
     "planning-blend": {
       "phase": "local",
-      "description": "Construct the portable blend definition, target mappings and target Values assignment for resolved Planning forecasts. Returns the blend part and its assignment for local composition, so the callables are the shipped path.",
+      "description": "Construct and atomically compose the portable blend definition, target mappings and target Values assignment for resolved Planning forecasts. Local composition rejects orphan BlendMeasure bindings.",
       "inputs": "Current authored application, target Planning visual UUID and contributions keyed by owning source visual UUID. Specify source-local measure keys and a strategy for each destination row and column dimension.",
       "command": "",
       "symbols": [
         "runtime.blend.planning_blend_from_visuals",
-        "runtime.blend.planning_blend"
+        "runtime.blend.planning_blend",
+        "runtime.blend.compose_planning_blend",
+        "runtime.blend.validate_blend_references"
       ]
     },
     "planning-constant-mapping": {

@@ -1,4 +1,4 @@
-"""Construct portable multi-source blends and standalone Planning dimension mappings."""
+"""Construct, compose and validate portable Planning blends and dimension mappings."""
 from copy import deepcopy
 from uuid import UUID
 
@@ -164,3 +164,252 @@ def _blend_part(name, blend_id, target_visual_id, definitions, mappings, order, 
                       dataType='Double', id=blend_id, isFlatHierarchy=False, name=caption,
                       order=order, sourceId=blend_id, sourceType='BlendMeasure', tableName='Blend Measures')
     return part, assignment
+
+
+def _raw_index(raw):
+    index = {}
+    for path in raw:
+        folded = path.casefold()
+        if folded in index:
+            raise ValueError('Case-colliding Plan part paths')
+        index[folded] = path
+    return index
+
+
+def _owner_catalog(raw):
+    index = _raw_index(raw)
+    sheets = raw[index['definition.json']].get('sheets', [])
+    owners = {}
+    for sheet in sheets:
+        for visual in sheet.get('workloadItemEntityVisuals', []):
+            if visual.get('isEmbedded'):
+                continue
+            visual_id = visual['visualId']
+            if visual_id in owners:
+                raise ValueError('Multiple direct owners for visual ' + visual_id)
+            prefix = f"sheets/{sheet['recordGuid']}/visuals/{visual_id}/"
+            properties_path = index.get((prefix + 'properties.json').casefold())
+            data_path = index.get((prefix + 'dataInput.json').casefold())
+            owners[visual_id] = {
+                'sheet': sheet,
+                'visual': visual,
+                'propertiesPath': properties_path,
+                'dataInputPath': data_path,
+            }
+    return index, owners
+
+
+def _assignments(value):
+    if isinstance(value, dict):
+        if value.get('sourceType') == 'BlendMeasure':
+            yield value
+        for child in value.values():
+            yield from _assignments(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from _assignments(child)
+
+
+def validate_blend_references(raw):
+    """Require every BlendMeasure consumer to have a saved definition and target mapping."""
+    index, owners = _owner_catalog(raw)
+    blend_path = index.get('connectedplanning/blend.json')
+    assigned = {}
+    for visual_id, owner in owners.items():
+        path = owner['propertiesPath']
+        if path is None:
+            continue
+        properties = raw[path].get('properties') or {}
+        for assignment in _assignments(properties):
+            if assignment.get('sourceType') == 'BlendMeasure':
+                measure_id = assignment.get('sourceId') or assignment.get('id')
+                if not isinstance(measure_id, str) or not measure_id:
+                    raise ValueError('BlendMeasure assignment has no stable source identity')
+                assigned[(visual_id, measure_id)] = assignment
+
+    if blend_path is None:
+        if assigned:
+            raise ValueError('BlendMeasure assignments require connectedPlanning/blend.json')
+        return {'assigned': 0, 'definitions': 0, 'mappings': 0}
+
+    document = raw[blend_path]
+    if (not isinstance(document, dict) or document.get('schemaVersion') != 1
+            or not isinstance(document.get('blendMeasures'), list)
+            or not isinstance(document.get('dimensionMappings'), list)):
+        raise ValueError('Invalid connectedPlanning/blend.json document')
+
+    definitions = {}
+    for definition in document['blendMeasures']:
+        if not isinstance(definition, dict):
+            raise ValueError('Invalid BlendMeasure definition')
+        measure_id = definition.get('blendMeasureId')
+        if (not isinstance(measure_id, str) or not measure_id.startswith('bm_')
+                or measure_id in definitions):
+            raise ValueError('BlendMeasure definition identity is missing or duplicated')
+        sources = definition.get('sources')
+        if not isinstance(sources, list) or not sources:
+            raise ValueError('BlendMeasure definition requires source visuals: ' + measure_id)
+        owners_by_id = set()
+        for source in sources:
+            source_id = source.get('sourceVisualId') if isinstance(source, dict) else None
+            source_owner = owners.get(source_id)
+            if source_owner is None or source_owner['visual'].get('visualType') != 'PLANNING':
+                raise ValueError('BlendMeasure source visual is unresolved: ' + str(source_id))
+            if source_id in owners_by_id:
+                raise ValueError('BlendMeasure source visual is duplicated: ' + str(source_id))
+            owners_by_id.add(source_id)
+            measure_ids = source.get('measureIds')
+            if (not isinstance(measure_ids, list) or not measure_ids
+                    or not all(isinstance(mid, str) and mid for mid in measure_ids)
+                    or len(measure_ids) != len(set(measure_ids))):
+                raise ValueError('BlendMeasure source requires distinct stable measure IDs')
+            data_path = source_owner['dataInputPath']
+            if data_path is None:
+                raise ValueError('BlendMeasure source has no Planning records: ' + source_id)
+            records = raw[data_path].get('columns', [])
+            record_ids = {str(record.get('measureGuid')) for record in records}
+            if not set(measure_ids) <= record_ids:
+                raise ValueError('BlendMeasure source measure is unresolved: ' + measure_id)
+        definitions[measure_id] = definition
+
+    mappings = {}
+    target_groups = set()
+    for group in document['dimensionMappings']:
+        target_id = group.get('targetVisualId') if isinstance(group, dict) else None
+        if target_id not in owners or target_id in target_groups:
+            raise ValueError('BlendMeasure target visual is missing or duplicated: ' + str(target_id))
+        target_groups.add(target_id)
+        entries = group.get('mappings')
+        if not isinstance(entries, list):
+            raise ValueError('BlendMeasure target requires a mappings list')
+        target = owners[target_id]
+        target_axes = None
+        if target['visual'].get('visualType') == 'PLANNING':
+            properties = raw[target['propertiesPath']].get('properties') or {}
+            target_axes = {
+                assignment['id'] for assignment in properties.get('pivotAssignments') or []
+                if assignment.get('bucketId') in ('rows', 'columns')
+                and isinstance(assignment.get('id'), str) and assignment['id']
+            }
+        mapping_keys = set()
+        for mapping in entries:
+            if not isinstance(mapping, dict):
+                raise ValueError('Invalid BlendMeasure dimension mapping')
+            key = (mapping.get('measureType'), mapping.get('measureId'))
+            if key in mapping_keys or not all(isinstance(value, str) and value for value in key):
+                raise ValueError('BlendMeasure mapping identity is missing or duplicated')
+            mapping_keys.add(key)
+            measure_id = mapping['measureId']
+            sources = mapping.get('sources')
+            if not isinstance(sources, list) or not sources:
+                raise ValueError('BlendMeasure target mapping requires sources: ' + measure_id)
+            source_ids = set()
+            for source in sources:
+                source_id = source.get('sourceVisualId') if isinstance(source, dict) else None
+                if source_id not in owners or source_id in source_ids:
+                    raise ValueError('BlendMeasure mapping source is missing or duplicated')
+                source_ids.add(source_id)
+                dimensions = source.get('dimensions')
+                if (not isinstance(dimensions, list) or not dimensions
+                        or any(not isinstance(rule, dict) or not rule.get('targetDimensionId')
+                               for rule in dimensions)):
+                    raise ValueError('BlendMeasure mapping requires dimension rules')
+                dimension_ids = [rule['targetDimensionId'] for rule in dimensions]
+                if len(dimension_ids) != len(set(dimension_ids)):
+                    raise ValueError('BlendMeasure target dimension is duplicated')
+                if target_axes is not None and set(dimension_ids) != target_axes:
+                    raise ValueError('BlendMeasure mapping must cover every Planning row and column')
+            if mapping['measureType'] == 'blend':
+                definition = definitions.get(measure_id)
+                if definition is None:
+                    raise ValueError('BlendMeasure mapping has no definition: ' + measure_id)
+                expected_sources = {source['sourceVisualId'] for source in definition['sources']}
+                if source_ids != expected_sources:
+                    raise ValueError('BlendMeasure definition and mapping sources disagree: ' + measure_id)
+            mappings[(target_id, *key)] = mapping
+
+    for target_id, measure_id in assigned:
+        if measure_id not in definitions:
+            raise ValueError('BlendMeasure assignment has no definition: ' + measure_id)
+        if (target_id, 'blend', measure_id) not in mappings:
+            raise ValueError('BlendMeasure assignment has no target mapping: ' + measure_id)
+    return {
+        'assigned': len(assigned),
+        'definitions': len(definitions),
+        'mappings': len(mappings),
+    }
+
+
+def compose_planning_blend(authored, part, assignment):
+    """Atomically merge one blend definition, target mapping and Values assignment."""
+    out = deepcopy(authored)
+    raw = out['raw']
+    if (not isinstance(part, dict) or part.get('schemaVersion') != 1
+            or not isinstance(part.get('blendMeasures'), list)
+            or not isinstance(part.get('dimensionMappings'), list)):
+        raise ValueError('Invalid portable blend part')
+    definitions = part['blendMeasures']
+    groups = part['dimensionMappings']
+    if len(definitions) != 1 or len(groups) != 1:
+        raise ValueError('Compose one BlendMeasure at a time')
+    definition = definitions[0]
+    group = groups[0]
+    target_id = group.get('targetVisualId')
+    measure_id = definition.get('blendMeasureId')
+    mappings = group.get('mappings') if isinstance(group, dict) else None
+    if (not isinstance(measure_id, str) or not mappings or len(mappings) != 1
+            or mappings[0].get('measureId') != measure_id
+            or mappings[0].get('measureType') != 'blend'):
+        raise ValueError('Blend definition and assignment identities disagree')
+    if (not isinstance(assignment, dict) or assignment.get('sourceType') != 'BlendMeasure'
+            or (assignment.get('sourceId') or assignment.get('id')) != measure_id):
+        raise ValueError('Blend Values assignment is not bound to the composed definition')
+
+    document = raw.setdefault('connectedPlanning/blend.json', {
+        'schemaVersion': 1, 'blendMeasures': [], 'dimensionMappings': []})
+    if (document.get('schemaVersion') != 1
+            or not isinstance(document.get('blendMeasures'), list)
+            or not isinstance(document.get('dimensionMappings'), list)):
+        raise ValueError('Existing blend document is invalid')
+
+    saved_definition = next(
+        (item for item in document['blendMeasures']
+         if item.get('blendMeasureId') == measure_id), None)
+    if saved_definition is None:
+        document['blendMeasures'].append(deepcopy(definition))
+    elif saved_definition != definition:
+        raise ValueError('Composed BlendMeasure definition conflicts with an existing identity')
+
+    saved_group = next(
+        (item for item in document['dimensionMappings']
+         if item.get('targetVisualId') == target_id), None)
+    if saved_group is None:
+        saved_group = {'targetVisualId': target_id, 'mappings': []}
+        document['dimensionMappings'].append(saved_group)
+    saved_mapping = next(
+        (item for item in saved_group['mappings']
+         if (item.get('measureType'), item.get('measureId')) == ('blend', measure_id)), None)
+    if saved_mapping is None:
+        saved_group['mappings'].append(deepcopy(mappings[0]))
+    elif saved_mapping != mappings[0]:
+        raise ValueError('Composed BlendMeasure mapping conflicts with an existing identity')
+
+    _, owners = _owner_catalog(raw)
+    owner = owners.get(target_id)
+    if owner is None or owner['propertiesPath'] is None:
+        raise ValueError('Blend target visual has no writable properties part')
+    properties = raw[owner['propertiesPath']].setdefault('properties', {})
+    values = properties.setdefault('pivotAssignments', [])
+    existing = next(
+        (item for item in values
+         if item.get('sourceType') == 'BlendMeasure'
+         and (item.get('sourceId') or item.get('id')) == measure_id), None)
+    if existing is None:
+        values.append(deepcopy(assignment))
+    elif existing != assignment:
+        raise ValueError('Composed BlendMeasure assignment conflicts with an existing binding')
+
+    validate_blend_references(raw)
+    from .codec import pack
+    out['envelope'] = pack(raw)
+    return out

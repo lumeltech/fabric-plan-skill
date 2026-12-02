@@ -1,15 +1,102 @@
 """Plain-language discovery and offline construction for a two-grain operating budget."""
 import sys, pathlib; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'scripts'))  # runtime/ importable under unittest and pytest
 import unittest
+import os
+import tempfile
+from copy import deepcopy
+from unittest.mock import patch
 from uuid import UUID
 
-from runtime.blend import (planning_attribute_mapping, planning_blend, planning_blend_from_visuals, planning_constant_mapping,
-                           planning_mapping_table, planning_repeat_mapping)
+from runtime.blend import (compose_planning_blend, planning_attribute_mapping, planning_blend,
+                           planning_blend_from_visuals, planning_constant_mapping,
+                           planning_mapping_table, planning_repeat_mapping, validate_blend_references)
 from runtime.business_intent import plan_intent
 from runtime.discovery import discover
 
 
 class BlendMappingTests(unittest.TestCase):
+    def composed_application(self):
+        from runtime.planning_presentation import build_application
+        from runtime.codec import load
+        root = pathlib.Path(__file__).resolve().parents[1]
+        app = build_application(load(root / "assets/fixtures/model.json"),
+                                load(root / "assets/fixtures/finance-spec.json"))
+        target, source = app["identities"][:2]
+        path = f"sheets/{target['sheetId']}/visuals/{target['visualId']}/properties.json"
+        axes = [a["id"] for a in app["raw"][path]["properties"]["pivotAssignments"]
+                if a.get("bucketId") in ("rows", "columns")]
+        part, assignment = planning_blend(
+            "Operating forecast", "bm_guard", target["visualId"], axes[0], axes[1:],
+            [{"sourceVisualId": source["visualId"],
+              "measureToMember": {next(iter(source["measures"].values())): "All"}}], order=9)
+        return compose_planning_blend(app, part, assignment), path
+
+    def test_public_client_rejects_empty_blend_before_credentials_or_journaling(self):
+        from runtime.codec import pack
+        from runtime.transport import Client
+        for route in ("/workspaces/w/plans", "/workspaces/w/plans/p/updateDefinition"):
+            for defect in ("empty", "missing_part", "missing_mapping"):
+                app, _ = self.composed_application()
+                document = app["raw"]["connectedPlanning/blend.json"]
+                if defect == "empty":
+                    document.update(blendMeasures=[], dimensionMappings=[])
+                elif defect == "missing_part":
+                    del app["raw"]["connectedPlanning/blend.json"]
+                else:
+                    document["dimensionMappings"] = []
+                with self.subTest(route=route, defect=defect), tempfile.TemporaryDirectory() as run:
+                    client = Client("https://api.fabric.microsoft.com/v1", "UNSET_BLEND_TOKEN",
+                                    journal=run, adapter=lambda *args: self.fail("Unexpected submission"))
+                    with patch.object(client, "_token", side_effect=AssertionError("Credentials requested")), \
+                            self.assertRaisesRegex(ValueError, "no definition|require connectedPlanning|no target mapping"):
+                        client.request("POST", route, pack(app["raw"]), label="bad-blend")
+                    self.assertEqual(list(pathlib.Path(run).iterdir()), [])
+
+    def test_saved_readback_rejects_a_matching_but_orphaned_blend(self):
+        from runtime.authoring_flow import verify_saved_definition
+        app, _ = self.composed_application()
+        raw = app["raw"]
+        raw["connectedPlanning/blend.json"].update(blendMeasures=[], dimensionMappings=[])
+        result = verify_saved_definition(raw, deepcopy(raw))
+        self.assertEqual(result["status"], "failed")
+        self.assertIn("no definition", result["error"])
+
+    def test_embedded_filter_blends_are_checked(self):
+        app, path = self.composed_application()
+        props = app["raw"][path]["properties"]
+        assignment = props["pivotAssignments"].pop()
+        assignment.update(id="bm_missing", sourceId="bm_missing")
+        props["visualState"]["embeddedSuperFilter"] = {
+            "superFilterAssignments": [{"pivotAssignments": [assignment]}]}
+        with self.assertRaisesRegex(ValueError, "no definition"):
+            validate_blend_references(app["raw"])
+
+    def test_explicit_clear_is_valid_after_consumers_are_removed(self):
+        from runtime.planning_integrity import check_definition
+        from runtime.authoring_flow import verify_saved_definition
+        app, path = self.composed_application()
+        raw = app["raw"]
+        raw[path]["properties"]["pivotAssignments"].pop()
+        raw["connectedPlanning/blend.json"].update(blendMeasures=[], dimensionMappings=[])
+        check_definition(raw)
+        self.assertEqual(verify_saved_definition(raw, deepcopy(raw))["status"], "passed-authored-definition")
+
+    def test_native_blend_identities_survive_public_create(self):
+        from runtime.codec import pack, unpack, loads
+        from runtime.transport import Client
+        app, path = self.composed_application()
+        submitted = []
+        def adapter(method, url, headers, body):
+            submitted.append(unpack(loads(body.decode())))
+            return {"status": 201, "headers": {}, "body": {"id": "p"}}
+        with tempfile.TemporaryDirectory() as run, patch.dict(os.environ, {"BLEND_TEST_TOKEN": "synthetic"}):
+            client = Client("https://api.fabric.microsoft.com/v1", "BLEND_TEST_TOKEN",
+                            journal=run, adapter=adapter)
+            client.request("POST", "/workspaces/w/plans", pack(app["raw"]), label="create")
+        self.assertEqual(submitted[0]["connectedPlanning/blend.json"],
+                         app["raw"]["connectedPlanning/blend.json"])
+        self.assertEqual(submitted[0][path]["properties"]["pivotAssignments"][-1]["sourceId"], "bm_guard")
+
     def test_visual_bindings_follow_owners_and_destination_axes(self):
         sales, cost, expense, target = [str(UUID(int=i)) for i in range(1, 5)]
         account, region, quarter = "Ledger[Account]", "Geo[Region]", "Date[Quarter]"
@@ -178,6 +265,50 @@ class BlendMappingTests(unittest.TestCase):
             self.assertEqual(member, {"method": "byMeasure", "targetDimensionId": "Budget[Line]",
                                       "measureToMember": owners[source["sourceVisualId"]]})
             self.assertEqual(periods, [{"method": "match", "targetDimensionId": dim} for dim in shared])
+
+    def test_composed_blend_is_validated_as_one_graph(self):
+        from copy import deepcopy
+        from runtime.planning_presentation import build_application
+        from runtime.codec import load
+        root = pathlib.Path(__file__).resolve().parents[1]
+        built = build_application(load(root / "assets/fixtures/model.json"),
+                                  load(root / "assets/fixtures/finance-spec.json"))
+        target, source = built["identities"][:2]
+        target_id = target["visualId"]
+        source_measure = next(iter(source["measures"].values()))
+        target_path = f"sheets/{target['sheetId']}/visuals/{target_id}/properties.json"
+        axes = [
+            field["id"] for field in
+            sorted(built["raw"][target_path]["properties"]["pivotAssignments"],
+                   key=lambda field: (field.get("bucketId") != "rows",
+                                      field.get("order", 0)))
+            if field.get("bucketId") in ("rows", "columns")
+        ]
+        part, assignment = planning_blend(
+            "Composed forecast", "bm_composed", target_id, axes[0], axes[1:],
+            [{"sourceVisualId": source["visualId"],
+              "measureToMember": {source_measure: "All"}}],
+            order=9,
+        )
+
+        composed = compose_planning_blend(built, part, assignment)
+        summary = validate_blend_references(composed["raw"])
+        self.assertEqual(summary, {"assigned": 1, "definitions": 1, "mappings": 1})
+        from runtime.validate import validate_plan
+        self.assertEqual(validate_plan(composed["raw"])["blendAssignments"], 1)
+        self.assertEqual(compose_planning_blend(composed, part, assignment)["raw"], composed["raw"])
+
+        incomplete = deepcopy(composed["raw"])
+        incomplete["connectedPlanning/blend.json"]["dimensionMappings"][0]["mappings"][0][
+            "sources"][0]["dimensions"].pop()
+        with self.assertRaisesRegex(ValueError, "every Planning row and column"):
+            validate_plan(incomplete)
+
+        broken = deepcopy(composed["raw"])
+        broken["connectedPlanning/blend.json"] = {
+            "schemaVersion": 1, "blendMeasures": [], "dimensionMappings": []}
+        with self.assertRaisesRegex(ValueError, "no definition"):
+            validate_plan(broken)
 
     def test_other_cross_sheet_intents(self):
         for prompt in ("Use a value from another sheet", "Join two queries in InfoBridge",

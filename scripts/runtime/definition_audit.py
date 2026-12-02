@@ -42,6 +42,12 @@ def audit_definition(raw):
         if not owner or owner[1]['visualType']!='PLANNING': issues.append({'embed':embed,'error':'Missing direct Planning owner'})
         else:
             embed['ownerSheet']=owner[0]['displayName'];embed['ownerHidden']=owner[0].get('isHidden',False)
+    try:
+        from .blend import validate_blend_references
+        blends=validate_blend_references(raw)
+    except (KeyError,TypeError,ValueError) as error:
+        blends={'status':'invalid','error':str(error)}
+        issues.append({'blend':'connectedPlanning/blend.json','error':str(error)})
     bridge=raw.get(index.get('connectedplanning/infobridge.json'),{'sources':[]})
     queries=[q for s in bridge['sources'] for q in s['queries']];by_id={q['queryId']:q for q in queries}
     def signature(q):
@@ -61,4 +67,5 @@ def audit_definition(raw):
         if c['queryId'] not in by_id:issues.append({'consumer':c,'error':'Query ID absent from export'})
     return {'partCount':len(raw),'sheetCount':len(sheets),'queryCount':len(queries),'embeddedPlanning':embeds,
             'dimensionMappings':mappings,'powerTableLookups':lookups,'appendQueries':append,'queryConsumers':consumers,
+            'blendReferences':blends,
             'issues':issues,'evidence':'saved-definition-only','runtimePropagation':'not-tested','rendering':'not-tested'}

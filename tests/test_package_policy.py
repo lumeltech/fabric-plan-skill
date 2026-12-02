@@ -96,7 +96,9 @@ TEXT_SUFFIXES = {".md", ".json", ".py", ".yml", ".yaml", ".txt", ".cjs", ".js"}
 # reporting service-added schema gaps separately. Validate tagged editable Forecast defaults
 # on the checking copy, with lossless decimal constants and explicit create-only readback.
 # No module, subcommand or route was added.
-RUNTIME_CEILINGS = {"modules": 75, "lines": 10569, "subcommands": 49}
+# +9 lines: enforce the shared blend graph check at public-write and saved-readback
+# boundaries, including recursively nested typed BlendMeasure references.
+RUNTIME_CEILINGS = {"modules": 75, "lines": 10834, "subcommands": 49}
 
 
 def cli_subcommands():

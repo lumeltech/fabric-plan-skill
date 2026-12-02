@@ -196,6 +196,9 @@ def _planning(p):
 def check_definition(raw):
     from .input_constraints import check_records
     from .bridge_identity import check_planning_graph
+    if any(path.casefold()=='definition.json' for path in raw):
+        from .blend import validate_blend_references
+        validate_blend_references(raw)
     if 'connectedPlanning/infobridge.json' in raw:check_planning_graph(raw['connectedPlanning/infobridge.json'])
     count=0
     for path,obj in raw.items():
