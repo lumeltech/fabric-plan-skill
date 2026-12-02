@@ -34,8 +34,6 @@ A live command reads its token from the environment variable named by the destin
 ## Examples
 
 - **New Plan:** `python scripts/plan.py build --model assets/fixtures/model.json --spec assets/fixtures/finance-spec.json --out /path/to/trial` constructs and validates an offline candidate; workspace creation remains a separate authorized step.
-- **Complete bundled connected recipe:** `python scripts/plan.py usecase complete --recipe application.json --model current-model.json --run /path/to/trial --name "Application name"` composes the base and supported post phases into one validated local definition.
-- **One-process authorized delivery:** `python scripts/plan.py usecase deliver --recipe application.json --config destination.json --model current-model.json --run /path/to/trial --name "Application name"` creates, exports and verifies a complete connected recipe with one resumable command. Omit `--model` to reuse `run/model/current-model.json` or resolve it through the config.
 - **Extension or repair:** export the named Plan, patch only the requested parts and dependencies, validate locally, then update only after the reviewed baseline still matches.
 - **Unsupported capability:** state that the requested operation has no public Fabric Plan API and identify the missing supported route without proposing a private workaround.
 

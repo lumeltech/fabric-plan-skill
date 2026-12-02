@@ -98,7 +98,9 @@ TEXT_SUFFIXES = {".md", ".json", ".py", ".yml", ".yaml", ".txt", ".cjs", ".js"}
 # No module, subcommand or route was added.
 # +9 lines: enforce the shared blend graph check at public-write and saved-readback
 # boundaries, including recursively nested typed BlendMeasure references.
-RUNTIME_CEILINGS = {"modules": 75, "lines": 10834, "subcommands": 49}
+# The one-pass connected recipe composer adds one module and a complete linked/formula/commentary
+# delivery graph; package growth beyond this explicit capability still fails the ratchet.
+RUNTIME_CEILINGS = {"modules": 76, "lines": 11122, "subcommands": 49}
 
 
 def cli_subcommands():
