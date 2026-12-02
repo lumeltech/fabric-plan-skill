@@ -3,6 +3,8 @@ import copy
 from pathlib import Path
 
 from .codec import pack, save
+from .column_presentation import ensure_assigned_measure_filters
+from .display_defaults import planning_display_defaults
 from .forecast_review import apply_negative_variance, comparison_chart, from_sheet_assignment
 from .identity import Registry
 from .input_factories import formula_create, input_create
@@ -60,7 +62,7 @@ def _add_record(owner, record, *, assignment=None, aggregation="Sum"):
     }
     if assignment is not None:
         owner["properties"]["pivotAssignments"].append(assignment)
-    state["formatConfig"]["formatSize"] = order + 1
+    state["formatConfig"]["formatSize"] = max(state["formatConfig"].get("formatSize", 0), order + 1)
 
 
 def _add_link(target, source, source_label, label):
@@ -87,7 +89,7 @@ def _add_link(target, source, source_label, label):
     _add_record(target, record, assignment=assignment)
 
 
-def _add_formula(owner, registry, label, expression, symbols):
+def _add_formula(owner, registry, label, expression, symbols, aggregation="Formula"):
     ids = _measures(owner)
     resolved = {}
     for symbol, source_label in symbols.items():
@@ -98,7 +100,7 @@ def _add_formula(owner, registry, label, expression, symbols):
     record = formula_create(measure_id, label, expression, resolved)
     record["description"] = None
     record["dataInputType"] = 6
-    _add_record(owner, record, aggregation="Formula")
+    _add_record(owner, record, aggregation=aggregation or "Formula")
 
 
 def _add_commentary(owner, registry, label):
@@ -168,6 +170,7 @@ def compose(case, construction):
                 formula["label"],
                 formula["expression"],
                 formula["symbols"],
+                formula.get("aggregation", "Formula"),
             )
         if step.get("commentary"):
             _add_commentary(target, registry, step["commentary"])
@@ -178,6 +181,8 @@ def compose(case, construction):
 
     for sheet in case["spec"]["sheets"]:
         owner = owners[sheet["name"]]
+        ensure_assigned_measure_filters(owner["properties"])
+        owner["properties"] = planning_display_defaults(owner["properties"], owner["records"])
         owner["properties"] = apply_presentation(
             owner["properties"],
             owner["records"],

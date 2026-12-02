@@ -40,9 +40,14 @@ def current_model(config,run):
         for i,x in enumerate(matches):
             kind=x[1];cn=(x[2] or x[3]).replace("''", "'");body=s[x.end():matches[i+1].start() if i+1<len(matches) else len(s)]
             dt=re.search(r'^\t\tdataType: (\w+)',body,re.M);fmt=re.search(r'^\t\tformatString: (.+)',body,re.M)
-            # These five recipes use numeric measures; TMDL commonly omits their
-            # return type. Non-numeric measure authoring needs an explicit catalog.
-            dtype=types.get(dt[1]) if dt else 'Double' if kind=='measure' else None
+            # TMDL commonly omits dataType on measures and calculated/inferred columns;
+            # infer column types from summarizeBy/formatString so distinct calculated dimensions remain visible.
+            if dt:dtype=types.get(dt[1])
+            elif kind=='measure':dtype='Double'
+            else:
+                summ=re.search(r'^\t\tsummarizeBy: (\w+)',body,re.M)
+                fval=(fmt[1].lower() if fmt else '')
+                dtype='DateTime' if any(t in fval for t in ('yy','mm/','dd','date')) else ('Double' if summ and summ[1] in ('sum','average') else 'String')
             if not dtype:continue
             fields.append({'id':tn+'['+cn+']','tableName':tn,'columnName':cn,'columnType':'Measure' if kind=='measure' else 'Column','dataType':dtype,'formatString':fmt[1] if fmt else ''})
     if not fields:raise ValueError('Selected TMDL branch unavailable; supply a current model catalog per runtime-guide.md')

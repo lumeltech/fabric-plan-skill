@@ -528,3 +528,101 @@ class BlendMappingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Blend/From Sheets integrity"):
             validate_plan(bad_filter)
 
+        # Planning From Sheets hygiene: customSource, measureGuid, and superFilterAssignments card
+        self.assertIs(vis_ac.get("customSource"), True)
+        bad_plan = deepcopy(raw)
+        bad_vis = deepcopy(vis_ac)
+        bad_vis.pop("customSource", None)
+        bad_plan[owner_prefix + "properties.json"]["properties"]["pivotAssignments"].append(bad_vis)
+        hygiene_msgs = check_blend_hygiene(bad_plan)
+        self.assertTrue(any("missing customSource=True" in msg for msg in hygiene_msgs))
+        self.assertTrue(any("missing superFilterAssignments card" in msg for msg in hygiene_msgs))
+
+        bad_guid = deepcopy(raw)
+        wrong_vis = deepcopy(vis_ac)
+        wrong_vis["measureGuid"] = "999"
+        bad_guid[owner_prefix + "properties.json"]["properties"]["pivotAssignments"].append(wrong_vis)
+        self.assertTrue(any("measureGuid mismatch" in msg for msg in check_blend_hygiene(bad_guid)))
+
+    def test_chained_usecase_composer_populates_planning_visual_filters_scaling_and_aggregation(self):
+        import base64
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from runtime.authoring_flow import verify_authored
+        from runtime.codec import load
+        from runtime.planning_integrity import check_blend_hygiene
+        from runtime.usecase_composer import compose
+        from runtime.usecases import current_model, field_requirements, prepare, recipe
+
+        root = Path(__file__).resolve().parents[1]
+        case = recipe("05-currency-risk")
+        # Override one post-composed formula aggregation to Sum
+        case["post"]["steps"][0]["formulas"][0]["aggregation"] = "Sum"
+        native = {m["source"] for s in case["spec"]["sheets"] for m in s["measures"] if m["kind"] == "Native"}
+        fields = []
+        for key in field_requirements(case):
+            table, col = key.split("[", 1)
+            col = col[:-1]
+            fields.append({
+                "id": key, "tableName": table, "columnName": col,
+                "columnType": "Measure" if key in native else "Column",
+                "dataType": "Double" if key in native else "Int64" if col in ("Year", "Quarter", "MonthNumber") else "String",
+            })
+        model = {"reference": load(root / "assets/fixtures/model.json")["reference"], "fields": fields}
+        with tempfile.TemporaryDirectory() as tmp:
+            base, c, _ = prepare(case, model, tmp, "Chained Blend Check")
+            out = compose(c, base)
+        raw = out["raw"]
+        self.assertEqual(check_blend_hygiene(raw), [])
+        pages = {s["displayName"]: s for s in raw["definition.json"]["sheets"]}
+        for sheet_name in ("Currency and Risk Outlook", "Quarterly Executive Outlook"):
+            s = pages[sheet_name]
+            vid = s["workloadItemEntityVisuals"][0]["visualId"]
+            props = raw[f"sheets/{s['recordGuid']}/visuals/{vid}/properties.json"]["properties"]
+            vis_measures = [a for a in props["pivotAssignments"] if a.get("sourceType") == "Visual"]
+            self.assertTrue(vis_measures)
+            self.assertTrue(all(a.get("customSource") is True for a in vis_measures))
+            sfas = props["superFilterAssignments"]
+            vis_cards = [
+                r for r in sfas if r.get("isDefaultMeasure")
+                and any(pa.get("sourceType") == "Visual" for pa in r.get("pivotAssignments", []))
+            ]
+            self.assertEqual(len(vis_cards), len(vis_measures))
+            for card in vis_cards:
+                self.assertTrue(card["configuration"]["sort"][0].get("visualId"))
+            fm = props["visualState"]["formatConfig"]["measure"]
+            for m in props["visualState"]["manage_measures"]:
+                if m["label"] != "Executive Commentary":
+                    self.assertTrue(any(e.get("format", {}).get("13") == "auto" for e in fm.get(m["id"], [])))
+        s2 = pages["Currency and Risk Outlook"]
+        v2 = s2["workloadItemEntityVisuals"][0]["visualId"]
+        p2 = raw[f"sheets/{s2['recordGuid']}/visuals/{v2}/properties.json"]["properties"]
+        base_id = next(m["id"] for m in p2["visualState"]["manage_measures"] if m["label"] == "Baseline Estimate USD")
+        self.assertEqual(p2["visualState"]["aggregation_config"]["measure_aggregation"][base_id], {"row": "Sum", "column": "Sum"})
+
+        # verify_authored(..., create_sources=True) reconciles numeric reactiveVisualProperties visualId -> GUID
+        exported = deepcopy(raw)
+        for sheet_name in ("Local Sales Estimate", "Currency and Risk Outlook", "Quarterly Executive Outlook"):
+            owner = pages[sheet_name]
+            dash = pages[sheet_name + " Dashboard"]
+            rvp = exported[f"sheets/{dash['recordGuid']}/sheet.json"]["properties"]["reactiveVisualProperties"]
+            rvp[0]["visualId"] = owner["workloadItemEntityVisuals"][0]["visualId"]
+        self.assertEqual(verify_authored(exported, raw, create_sources=True)["status"], "passed-authored-fields")
+
+        # current_model preserves TMDL calculated columns that omit dataType
+        tmdl = "table 'Region Master'\n\tcolumn 'Sub Region' = 'East'\n\t\tsummarizeBy: none\n\tcolumn 'Amount' = 1\n\t\tsummarizeBy: sum\n"
+        encoded = base64.b64encode(tmdl.encode("utf-8")).decode("ascii")
+        fake_def = {"definition": {"parts": [{"path": "definition/tables/Region Master.tmdl", "payloadType": "InlineBase64", "payload": encoded}]}}
+        with tempfile.TemporaryDirectory() as tmp, patch("runtime.usecases.Client") as mock_cls:
+            inst = mock_cls.return_value
+            inst.request.side_effect = [{"body": {"displayName": "Demo"}}, {"body": fake_def}]
+            inst.finish.return_value = {"body": fake_def}
+            cfg = {"apiBase": "https://api.fabric.microsoft.com/v1", "tokenEnvironment": "TOK",
+                   "modelReference": {"semanticModelWorkspaceId": "w", "semanticModelId": "m"}}
+            m = current_model(cfg, tmp)
+        by_id = {f["id"]: f["dataType"] for f in m["fields"]}
+        self.assertEqual(by_id.get("Region Master[Sub Region]"), "String")
+        self.assertEqual(by_id.get("Region Master[Amount]"), "Double")
+
+

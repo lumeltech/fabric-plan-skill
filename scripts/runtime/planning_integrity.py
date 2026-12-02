@@ -232,13 +232,26 @@ def check_blend_hygiene(raw):
                                     reported.add(key)
                                     issues.append(f'{path}: colliding filter columnName {cn!r} ({prev} vs {cid})')
                             else:fseen.setdefault(cn.casefold(),cid)
-            if p.get('visualType')==50:
+            if p.get('visualType')==50 or _planning(p):
                 for reg in p.get('superFilterAssignments') or []:
                     if not isinstance(reg,dict) or not reg.get('isDefaultMeasure'):continue
                     leaves=[a for a in (reg.get('pivotAssignments') or []) if isinstance(a,dict) and a.get('sourceType')=='Visual' and a.get('dataRoleType')=='Measure']
                     sorts=(reg.get('configuration') or {}).get('sort') or []
                     if leaves and sorts and not sorts[0].get('visualId'):
                         issues.append(f'{path}: From Sheets filter sort missing visualId for {leaves[0].get("id")}')
+            if _planning(p):
+                from .identity import xxh3
+                sfas=p.get('superFilterAssignments') or []
+                has_default_m=any(isinstance(r,dict) and r.get('isDefaultMeasure') and not r.get('isContextDimension') for r in sfas)
+                covered={(a.get('id'),a.get('visualId')) for r in sfas if isinstance(r,dict) and r.get('isDefaultMeasure') and not r.get('isContextDimension') for a in (r.get('pivotAssignments') or []) if isinstance(a,dict) and a.get('sourceType')=='Visual' and a.get('dataRoleType')=='Measure'}
+                for a in pivots:
+                    if not isinstance(a,dict) or a.get('sourceType')!='Visual' or a.get('dataRoleType')!='Measure':continue
+                    if not a.get('visualId'):issues.append(f'{path}: From Sheets measure missing visualId for {a.get("id")}')
+                    if a.get('customSource') is not True:issues.append(f'{path}: From Sheets Planning measure missing customSource=True for {a.get("id")}')
+                    if a.get('aggregationType')=='sum' and a.get('id') and a.get('measureGuid')!=str(xxh3('SUM__'+str(a['id']))):
+                        issues.append(f'{path}: From Sheets Planning measureGuid mismatch for {a.get("id")}')
+                    if has_default_m and a.get('dataType') in ('Int64','Double','Decimal') and (a.get('id'),a.get('visualId')) not in covered:
+                        issues.append(f'{path}: From Sheets Planning measure missing superFilterAssignments card for {a.get("id")}')
     return issues
 
 def check_definition(raw):

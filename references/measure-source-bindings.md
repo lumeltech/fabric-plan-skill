@@ -2,6 +2,12 @@
 
 Resolve the intended source from supplied model, sheet or query metadata before constructing a Planning assignment. A model measure on a Planning sheet is still a model measure.
 
+## Contents
+
+- [Business request to source contract](#business-request-to-source-contract)
+- [Executable construction](#executable-construction)
+- [Blend and From Sheets dimension and chart filter rules](#blend-and-from-sheets-dimension-and-chart-filter-rules)
+
 ## Business request to source contract
 
 | Intended source | Required identity and type | Constructor |
@@ -87,6 +93,13 @@ a chart does not authorize changes to Planning formulas or stored values.
   filters with colliding `columnNames` onto a Blend/From Sheets consumer.
   Select model columns with distinct names (for example `Region`, `Category`
   or distinct hierarchy level columns).
+- **Planning sheet `From Sheets` completeness.** Every numeric `From Sheets`
+  assignment on a Planning sheet (`bucketId: "ameasure"`) must carry
+  `customSource: true`, a valid `SUM__<sourceId>` `measureGuid`, and a matching
+  `superFilterAssignments` measure card whose `configuration.sort[0]` carries
+  `visualId` (plus `{"13": "auto"}` display scaling). Post-composed additive
+  formulas should declare `"aggregation": "Sum"` rather than hardcoding
+  `"Formula"` when downstream sheets or coarser-grain charts consume them.
 - **Analytics+ chart `From Sheets` bindings.** On an Analytics+ chart (`AC` or
   `PY`), omit `measureGuid` on `sourceType: "Visual"` assignments (keep
   `measureGuid` only for Planning `ameasure` companions) and include

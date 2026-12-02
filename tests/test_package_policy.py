@@ -103,7 +103,10 @@ TEXT_SUFFIXES = {".md", ".json", ".py", ".yml", ".yaml", ".txt", ".cjs", ".js"}
 # +78 lines: guard Blend/From Sheets against duplicate dimension/filter columnName collisions,
 # include and remap visualId on Analytics+ From Sheets filter sort descriptors, omit measureGuid
 # on Analytics+ Visual comparison bindings, and assign sequential From Sheets orders in recipes.
-RUNTIME_CEILINGS = {"modules": 76, "lines": 11200, "subcommands": 49}
+# +29 lines: complete Planning From Sheets cards/customSource/auto defaults/aggregation in
+# usecase_composer, enforce Planning From Sheets hygiene in planning_integrity, normalize create-time
+# reactiveVisualProperties in verify_authored, and preserve TMDL calculated columns in current_model.
+RUNTIME_CEILINGS = {"modules": 76, "lines": 11250, "subcommands": 49}
 
 
 def cli_subcommands():

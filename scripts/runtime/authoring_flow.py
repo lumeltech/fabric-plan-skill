@@ -131,6 +131,12 @@ def verify_authored(actual,expected,*,create_sources=False):
         from .public_alignment import fresh_matrix_ids,map_source_visuals
         source_ids={entry['visualId']:guid for guid,entry in fresh_matrix_ids(expected['definition.json']['sheets']).items()}
         actual=map_source_visuals(actual,source_ids);expected=map_source_visuals(expected,source_ids)
+        for doc in (actual,expected):
+            for p,part in doc.items():
+                if p.endswith('/sheet.json') and isinstance(part,dict):
+                    for rvp in (part.get('properties') or {}).get('reactiveVisualProperties') or []:
+                        if isinstance(rvp,dict) and isinstance(rvp.get('visualId'),str) and rvp['visualId'] in source_ids:
+                            rvp['visualId']=source_ids[rvp['visualId']]
     root=actual['definition.json'];want=expected['definition.json']
     if 'semanticModelReference' in want:
         contains(root.get('semanticModelReference'),want['semanticModelReference'],'semanticModelReference')

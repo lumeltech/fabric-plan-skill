@@ -22,7 +22,7 @@ def from_sheet_assignment(source,source_visual,source_name,label=None,bucket='am
     if bucket not in ('ameasure','AC','PY'):raise ValueError('Selected supported destination bucket required')
     mid=str(xxh3('SUM__'+source_id));label=label or source['name']
     return {'aggregationType':'sum','bucketId':bucket,'columnName':source['name'],
-        'columnType':'Column','customName':label,'dataRoleType':'Measure','dataType':'Double',
+        'columnType':'Column','customName':label,'customSource':True,'dataRoleType':'Measure','dataType':'Double',
         'formatString':'#,0.00','id':source_id,'sourceId':source_id,
         'measureGuid':mid,'sourceType':'Visual','tableName':source_name,'visualId':str(source_visual),
         'name':label,'order':order,'isFlatHierarchy':False,'isRenamed':True}
