@@ -111,11 +111,16 @@ def planning(model,spec,registry,*,query_fields=()):
             f=semantic_value(model,m['source'],registry,aggregation=m.get('sourceAggregation'))
             keys[m['key']]=f['measureGuid']
         else: keys[m['key']]=registry.custom(sid+':'+m['key'])
-    assignments=[]; axes={}; dims={}
+    assignments=[]; axes={}; dims={}; seen_dim_names={}
     for bucket in ('rows','columns'):
         axes[bucket]=[]
         for i,key in enumerate(spec.get(bucket,[])):
-            a=field(model,key,bucket,i); assignments.append(a)
+            a=field(model,key,bucket,i)
+            cname=a['columnName'].casefold()
+            if cname in seen_dim_names:
+                raise ValueError(f"Duplicate dimension columnName {a['columnName']!r} ({seen_dim_names[cname]} and {key}); use distinct column names for Blend/From Sheets")
+            seen_dim_names[cname]=key
+            assignments.append(a)
             from .dimension_hash import generate_dimension_id
             mid=registry.bind('dimension:'+key,generate_dimension_id(key))
             dims[key]=mid; axes[bucket].append({'externalKey':key,'id':mid,'isNative':True,'label':a['name']})

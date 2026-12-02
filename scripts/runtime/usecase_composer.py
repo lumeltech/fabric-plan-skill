@@ -66,8 +66,9 @@ def _add_record(owner, record, *, assignment=None, aggregation="Sum"):
 def _add_link(target, source, source_label, label):
     produced = copy.deepcopy(_record(source, source_label))
     produced["visualId"] = source["runtimeVisualId"]
+    next_order = sum(1 for a in target["properties"]["pivotAssignments"] if a.get("bucketId") == "ameasure")
     assignment = from_sheet_assignment(
-        produced, source["runtimeVisualId"], source["name"], label, "ameasure", 100
+        produced, source["runtimeVisualId"], source["name"], label, "ameasure", next_order
     )
     record = {
         "columnMeta": {
@@ -137,7 +138,7 @@ def _assignment(owner, label):
     produced = copy.deepcopy(record)
     produced["visualId"] = owner["runtimeVisualId"]
     return from_sheet_assignment(
-        produced, owner["runtimeVisualId"], owner["name"], label, "ameasure", 0
+        produced, owner["runtimeVisualId"], owner["name"], label, "AC", 0
     )
 
 

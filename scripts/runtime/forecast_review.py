@@ -64,6 +64,8 @@ def comparison_chart(properties,forecast_assignment,actuals_assignment, *, integ
     if out.get('visualType')!=50:raise ValueError('Use an ANALYTICS_PLUS column chart')
     ac=copy.deepcopy(forecast_assignment);ac.update(bucketId='AC',order=0)
     py=copy.deepcopy(actuals_assignment);py.update(bucketId='PY',order=0)
+    for item in (ac,py):
+        if item.get('sourceType')=='Visual':item.pop('measureGuid',None)
     out['pivotAssignments']=[a for a in out['pivotAssignments'] if a.get('dataRoleType')!='Measure']+[ac,py]
     if integrated:
         from .integrated_variance import apply_integrated_variance

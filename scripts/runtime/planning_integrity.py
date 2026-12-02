@@ -193,6 +193,54 @@ def repair_properties(properties,model=None):
 def _planning(p):
     return isinstance(p,dict) and isinstance(p.get('visualState'),dict) and 'manage_measures' in p['visualState'] and ('rowDimensions' in p['visualState'] or 'columnDimensions' in p['visualState'])
 
+def _iter_filter_dtos(node):
+    if isinstance(node,dict):
+        if isinstance(node.get('columnIds'),list) and isinstance(node.get('columnNames'),list):yield node
+        for v in node.values():yield from _iter_filter_dtos(v)
+    elif isinstance(node,list):
+        for v in node:yield from _iter_filter_dtos(v)
+
+def check_blend_hygiene(raw):
+    """Find duplicate dimension/filter columnNames and missing From Sheets sort visualId."""
+    issues=[]
+    for path,obj in raw.items():
+        if not path.endswith('/properties.json') or not isinstance(obj,dict):continue
+        p=obj.get('properties')
+        if not isinstance(p,dict):continue
+        pivots=p.get('pivotAssignments') or []
+        has_blend=any(isinstance(a,dict) and a.get('sourceType') in ('Visual','BlendMeasure') for a in pivots)
+        if _planning(p) or has_blend:
+            seen={}
+            for a in pivots:
+                if not isinstance(a,dict) or a.get('dataRoleType')!='Grouping' or a.get('bucketId') not in ('rows','columns','axis'):continue
+                cn=a.get('columnName')
+                if isinstance(cn,str) and cn:
+                    prev=seen.get(cn.casefold())
+                    if prev is not None and prev!=a.get('id'):
+                        issues.append(f'{path}: duplicate dimension columnName {cn!r} ({prev} vs {a.get("id")})')
+                    else:seen.setdefault(cn.casefold(),a.get('id'))
+        if has_blend:
+            fseen={};reported=set()
+            for container in (p.get('superFilterAssignments'),(p.get('visualState') or {}).get('embeddedSuperFilter')):
+                for dto in _iter_filter_dtos(container):
+                    for cid,cn in zip(dto['columnIds'],dto['columnNames']):
+                        if isinstance(cn,str) and cn:
+                            prev=fseen.get(cn.casefold())
+                            if prev is not None and prev!=cid:
+                                key=(cn.casefold(),prev,cid)
+                                if key not in reported:
+                                    reported.add(key)
+                                    issues.append(f'{path}: colliding filter columnName {cn!r} ({prev} vs {cid})')
+                            else:fseen.setdefault(cn.casefold(),cid)
+            if p.get('visualType')==50:
+                for reg in p.get('superFilterAssignments') or []:
+                    if not isinstance(reg,dict) or not reg.get('isDefaultMeasure'):continue
+                    leaves=[a for a in (reg.get('pivotAssignments') or []) if isinstance(a,dict) and a.get('sourceType')=='Visual' and a.get('dataRoleType')=='Measure']
+                    sorts=(reg.get('configuration') or {}).get('sort') or []
+                    if leaves and sorts and not sorts[0].get('visualId'):
+                        issues.append(f'{path}: From Sheets filter sort missing visualId for {leaves[0].get("id")}')
+    return issues
+
 def check_definition(raw):
     from .input_constraints import check_records
     from .bridge_identity import check_planning_graph
@@ -200,6 +248,8 @@ def check_definition(raw):
         from .blend import validate_blend_references
         validate_blend_references(raw)
     if 'connectedPlanning/infobridge.json' in raw:check_planning_graph(raw['connectedPlanning/infobridge.json'])
+    blend_issues=check_blend_hygiene(raw)
+    if blend_issues:raise ValueError('Blend/From Sheets integrity failure: '+'; '.join(blend_issues[:8]))
     count=0
     for path,obj in raw.items():
         if path.endswith('/dataInput.json') and isinstance(obj,dict):check_records(obj.get('columns',[]))

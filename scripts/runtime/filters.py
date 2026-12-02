@@ -142,8 +142,15 @@ def forward_filters(props, filters):
     """
     target=props.setdefault('visualState',{}).setdefault('embeddedSuperFilter',{}).setdefault('superFilterAssignments',[])
     existing={f['columnIds'][0] for x in target for f in x.get('filter',[]) if x.get('isContextDimension')}
+    seen_names={cname.casefold():cid for x in target for f in x.get('filter',[])
+                for cid,cname in zip(f.get('columnIds',[]),f.get('columnNames',[]))}
     for dto in filters:
         if dto['columnIds'][0] in existing: raise ValueError('Ordinary filter must not overwrite Context')
+        for cid,cname in zip(dto.get('columnIds',[]),dto.get('columnNames',[])):
+            prev=seen_names.get(cname.casefold())
+            if prev is not None and prev!=cid:
+                raise ValueError(f'Colliding filter columnName {cname!r} ({prev} vs {cid}) breaks Blend filter routing')
+            seen_names[cname.casefold()]=cid
         target.append({'filter':[copy.deepcopy(dto)]})
 
 def audit_context(props, records=()):

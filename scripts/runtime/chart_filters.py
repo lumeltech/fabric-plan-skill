@@ -39,6 +39,10 @@ def chart_field_filter(assignment, groupings=()):
         raise ValueError('Nonnumeric measure needs an explicitly supported chart filter contract')
     sort={'id':a['id'],'columnId':a['id'],'columnName':a['columnName'],'direction':'ASC'}
     if a.get('queryId') is not None:sort['queryId']=a['queryId']
+    if a.get('sourceType')=='Visual':
+        if not a.get('visualId'):raise ValueError('From Sheets visual identity required')
+        sort['visualId']=a['visualId']
+        if a.get('columnType'):sort['columnType']=a['columnType']
     cfg={'name':a.get('customName') or a.get('name') or a['columnName'],
          'hide':False,'isExpanded':False,'locked':False,'singleSelect':False,
          'selectAll':True,'measureSearch':True,'sort':[sort],

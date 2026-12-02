@@ -49,6 +49,10 @@ class PublicDashboardDelivery(unittest.TestCase):
                     if a.get('sourceType')=='Visual']
         self.assertTrue(references)
         self.assertTrue(all(a['visualId']=='1' for a in references))
+        sort_refs=[s for r in actual['superFilterAssignments'] for s in r.get('configuration',{}).get('sort',[])
+                   if 'visualId' in s]
+        self.assertTrue(sort_refs)
+        self.assertTrue(all(s['visualId']=='1' for s in sort_refs))
         original=parts(pack(raw));outgoing=parts(sent[0])
         self.assertTrue(all(outgoing[p]==data for p,data in original.items() if not p.endswith('/properties.json')))
         self.assertEqual(actual['pivotAssignments'][-1]['sourceId'],raw[path]['properties']['pivotAssignments'][-1]['sourceId'])

@@ -320,6 +320,9 @@ def validate_plan(raw):
         validate_graph(raw['connectedPlanning/infobridge.json'])
     from .blend import validate_blend_references
     blends = validate_blend_references(raw)
+    from .planning_integrity import check_blend_hygiene
+    hygiene = check_blend_hygiene(raw)
+    if hygiene: raise ValueError('Blend/From Sheets integrity failure: ' + '; '.join(hygiene[:8]))
     props=raw['planProperties.json']['properties']; bookmarks=props.get('bookmarks',[]); slugs=set()
     for b in bookmarks:
         bm=b['cloudMeta']['bookmarkMeta']; slug=b['bookmarkSlug']

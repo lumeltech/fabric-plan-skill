@@ -79,3 +79,18 @@ class ChartFilterTests(unittest.TestCase):
         r=p['superFilterAssignments'][0]
         self.assertEqual(r['configuration']['visualType'],'NUMERIC')
         self.assertFalse(r['isDefaultMeasure']);self.assertFalse(r['isDaxMeasure'])
+
+    def test_from_sheets_visual_filter_sort_carries_visual_id(self):
+        dim=field('Region','axis','Grouping','PowerBI');dim['dataType']='String'
+        vis={'id':'2358178830844657411','sourceId':'2358178830844657411','columnName':'Driver Budget',
+             'tableName':'Assumptions','sourceType':'Visual','columnType':'Column','dataType':'Double',
+             'dataRoleType':'Measure','bucketId':'AC','order':0,'customName':'Driver Budget',
+             'aggregationType':'sum','visualId':'1'}
+        p={'pivotAssignments':[dim,vis]};ensure_chart_filters(p);audit_chart_filters(p)
+        sort=p['superFilterAssignments'][1]['configuration']['sort'][0]
+        self.assertEqual(sort['visualId'],'1')
+        self.assertEqual(sort['columnType'],'Column')
+        sort.pop('visualId')
+        with self.assertRaises(ValueError):audit_chart_filters(p)
+        bad=copy.deepcopy(vis);bad.pop('visualId')
+        with self.assertRaises(ValueError):chart_field_filter(bad,[dim])

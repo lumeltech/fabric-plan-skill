@@ -76,3 +76,19 @@ These constructors preserve lossless string IDs. In an existing Planning
 consumer, changing its internal measureGuid can break formulas, formatting or
 stored inputs: preserve it or perform an explicitly scoped migration. Rebinding
 a chart does not authorize changes to Planning formulas or stored values.
+
+## Blend and From Sheets dimension and chart filter rules
+
+- **Distinct dimension `columnName` values.** Blend grain reduction, visual
+  parquet export and filter splitting key dimensions by `columnName`, not by
+  table-qualified ID. Never place two dimensions with the same `columnName`
+  (such as `Region Master[Description]`, `Category Master[Description]` and
+  `Accounts Master[Description]`) on the same Planning sheet or forward
+  filters with colliding `columnNames` onto a Blend/From Sheets consumer.
+  Select model columns with distinct names (for example `Region`, `Category`
+  or distinct hierarchy level columns).
+- **Analytics+ chart `From Sheets` bindings.** On an Analytics+ chart (`AC` or
+  `PY`), omit `measureGuid` on `sourceType: "Visual"` assignments (keep
+  `measureGuid` only for Planning `ameasure` companions) and include
+  `visualId` on each Visual measure filter card's `configuration.sort` entry
+  so ALM export/import and filter sorting resolve the owning Planning visual.

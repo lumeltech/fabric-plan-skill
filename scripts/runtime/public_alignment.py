@@ -3,11 +3,12 @@ import copy, decimal
 
 
 def map_source_visuals(value, identities):
-    """Translate only typed From Sheets references, including nested filter cards."""
+    """Translate typed From Sheets references, including filter cards and sort descriptors."""
     out = copy.deepcopy(value)
     def walk(item):
         if isinstance(item, dict):
-            if item.get('sourceType') == 'Visual' and isinstance(item.get('visualId'), str) and item['visualId'] in identities:
+            is_sort = isinstance(item.get('direction'), str) and item.get('queryId') is None and 'visualId' in item
+            if (item.get('sourceType') == 'Visual' or is_sort) and isinstance(item.get('visualId'), str) and item['visualId'] in identities:
                 item['visualId'] = identities[item['visualId']]
             for child in item.values():
                 walk(child)
@@ -42,26 +43,28 @@ def create_source_references(body):
     changes = {}
     def check(item):
         if isinstance(item, dict):
-            if item.get('sourceType') == 'Visual':
+            is_sort = isinstance(item.get('direction'), str) and item.get('queryId') is None and 'visualId' in item
+            if item.get('sourceType') == 'Visual' or is_sort:
                 visual = item.get('visualId')
                 if not isinstance(visual, str):
                     raise ValueError('CREATE_SOURCE_REFERENCE: source visualId must be a string')
                 guid = native.get(visual, visual)
                 if guid not in owners:
                     raise ValueError('CREATE_SOURCE_REFERENCE: unresolved Planning source visual '+visual)
-                if guid not in columns:
-                    path = paths.get(owners[guid].casefold())
-                    if path is None:
-                        raise ValueError('CREATE_SOURCE_REFERENCE: missing source records for '+guid)
-                    source = loads(decoded[path].decode('utf-8-sig'))
-                    if not isinstance(source, dict) or not isinstance(source.get('columns'), list):
-                        raise ValueError('CREATE_SOURCE_REFERENCE: invalid source records for '+guid)
-                    columns[guid] = source['columns']
-                key = item.get('sourceId')
-                from .measure_bindings import record_kind, sheet_column_id
-                records = [r for r in columns[guid] if sheet_column_id(r) == key]
-                if len(records) != 1 or record_kind(records[0]) not in ('DataInput', 'Formula', 'Forecast'):
-                    raise ValueError('CREATE_SOURCE_REFERENCE: unresolved produced measure '+str(key))
+                if item.get('sourceType') == 'Visual':
+                    if guid not in columns:
+                        path = paths.get(owners[guid].casefold())
+                        if path is None:
+                            raise ValueError('CREATE_SOURCE_REFERENCE: missing source records for '+guid)
+                        source = loads(decoded[path].decode('utf-8-sig'))
+                        if not isinstance(source, dict) or not isinstance(source.get('columns'), list):
+                            raise ValueError('CREATE_SOURCE_REFERENCE: invalid source records for '+guid)
+                        columns[guid] = source['columns']
+                    key = item.get('sourceId')
+                    from .measure_bindings import record_kind, sheet_column_id
+                    records = [r for r in columns[guid] if sheet_column_id(r) == key]
+                    if len(records) != 1 or record_kind(records[0]) not in ('DataInput', 'Formula', 'Forecast'):
+                        raise ValueError('CREATE_SOURCE_REFERENCE: unresolved produced measure '+str(key))
             for child in item.values():
                 check(child)
         elif isinstance(item, list):

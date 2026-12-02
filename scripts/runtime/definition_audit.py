@@ -48,6 +48,9 @@ def audit_definition(raw):
     except (KeyError,TypeError,ValueError) as error:
         blends={'status':'invalid','error':str(error)}
         issues.append({'blend':'connectedPlanning/blend.json','error':str(error)})
+    from .planning_integrity import check_blend_hygiene
+    for finding in check_blend_hygiene(raw):
+        issues.append({'blendHygiene':finding})
     bridge=raw.get(index.get('connectedplanning/infobridge.json'),{'sources':[]})
     queries=[q for s in bridge['sources'] for q in s['queries']];by_id={q['queryId']:q for q in queries}
     def signature(q):

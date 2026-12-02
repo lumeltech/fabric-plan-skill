@@ -442,3 +442,89 @@ class BlendMappingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "one rule"):
             planning_blend_from_visuals("Outlook", "bm_one", app, target,
                                         {source: {"measures": ["forecast"], "rules": rules}}, order=1)
+
+    def test_duplicate_dimension_and_filter_column_names_and_chart_bindings_are_guarded(self):
+        from copy import deepcopy
+        from runtime.codec import load
+        from runtime.construct import planning
+        from runtime.definition_audit import audit_definition
+        from runtime.filters import forward_filters, selection
+        from runtime.forecast_review import comparison_chart, from_sheet_assignment
+        from runtime.identity import Registry
+        from runtime.planning_integrity import check_blend_hygiene, check_definition
+        from runtime.planning_presentation import build_application
+        from runtime.validate import validate_plan
+
+        root = pathlib.Path(__file__).resolve().parents[1]
+        model = load(root / "assets/fixtures/model.json")
+        colliding_model = deepcopy(model)
+        colliding_model["fields"].extend([
+            {"id": "Region Master[Description]", "tableName": "Region Master", "columnName": "Description",
+             "columnType": "Column", "dataType": "String"},
+            {"id": "Category Master[Description]", "tableName": "Category Master", "columnName": "Description",
+             "columnType": "Column", "dataType": "String"},
+        ])
+        with self.assertRaisesRegex(ValueError, "Duplicate dimension columnName"):
+            planning(colliding_model, {
+                "name": "Colliding",
+                "rows": ["Region Master[Description]", "Category Master[Description]"],
+                "columns": ["Period[Month]"],
+                "measures": [{"key": "u", "label": "Units", "kind": "DataInput"}],
+            }, Registry())
+
+        chart = {"visualType": 50, "visualState": {}, "pivotAssignments": [], "superFilterAssignments": []}
+        forward_filters(chart, selection(colliding_model, "Region Master[Description]", values=["East"]))
+        with self.assertRaisesRegex(ValueError, "Colliding filter columnName"):
+            forward_filters(chart, selection(colliding_model, "Category Master[Description]", values=["Juices"]))
+
+        built = build_application(model, load(root / "assets/fixtures/finance-spec.json"))
+        raw = deepcopy(built["raw"])
+        owner = built["identities"][0]
+        owner_prefix = f"sheets/{owner['sheetId']}/visuals/{owner['visualId']}/"
+        record = next(c for c in raw[owner_prefix + "dataInput.json"]["columns"]
+                      if "DataInput" in c["columnMeta"]["measure_type"])
+        src = {k: deepcopy(v) for k, v in record.items() if k != "visualId"}
+        vis_ac = from_sheet_assignment(src, "1", "Workforce", "Forecast", bucket="ameasure", order=0)
+        self.assertIn("measureGuid", vis_ac)
+        dash = built["dashboardIdentities"][0]
+        chart_path = next(
+            p for p in raw
+            if p.startswith(f"sheets/{dash['sheetGuid']}/visuals/")
+            and p.endswith("/properties.json") and raw[p]["properties"].get("visualType") == 50
+        )
+        updated_chart = comparison_chart(raw[chart_path]["properties"], vis_ac, vis_ac)
+        visual_pivots = [a for a in updated_chart["pivotAssignments"] if a.get("sourceType") == "Visual"]
+        self.assertEqual(len(visual_pivots), 2)
+        self.assertTrue(all("measureGuid" not in a for a in visual_pivots))
+        raw[chart_path]["properties"] = updated_chart
+        self.assertEqual(check_blend_hygiene(raw), [])
+
+        bad_sort = deepcopy(raw)
+        next(r for r in bad_sort[chart_path]["properties"]["superFilterAssignments"]
+             if r.get("isDefaultMeasure"))["configuration"]["sort"][0].pop("visualId")
+        self.assertTrue(any("missing visualId" in msg for msg in check_blend_hygiene(bad_sort)))
+        self.assertTrue(any("blendHygiene" in item for item in audit_definition(bad_sort)["issues"]))
+        with self.assertRaisesRegex(ValueError, "Blend/From Sheets integrity"):
+            check_definition(bad_sort)
+        with self.assertRaisesRegex(ValueError, "Blend/From Sheets integrity"):
+            validate_plan(bad_sort)
+
+        bad_dim = deepcopy(raw)
+        bad_dim[owner_prefix + "properties.json"]["properties"]["pivotAssignments"][1]["columnName"] = (
+            bad_dim[owner_prefix + "properties.json"]["properties"]["pivotAssignments"][0]["columnName"]
+        )
+        self.assertTrue(any("duplicate dimension columnName" in msg for msg in check_blend_hygiene(bad_dim)))
+        with self.assertRaisesRegex(ValueError, "Blend/From Sheets integrity"):
+            check_definition(bad_dim)
+
+        bad_filter = deepcopy(raw)
+        bad_filter[chart_path]["properties"]["visualState"]["embeddedSuperFilter"] = {
+            "superFilterAssignments": [
+                {"filter": [{"columnIds": ["Region Master[Description]"], "columnNames": ["Description"]}]},
+                {"filter": [{"columnIds": ["Category Master[Description]"], "columnNames": ["Description"]}]},
+            ]
+        }
+        self.assertTrue(any("colliding filter columnName" in msg for msg in check_blend_hygiene(bad_filter)))
+        with self.assertRaisesRegex(ValueError, "Blend/From Sheets integrity"):
+            validate_plan(bad_filter)
+
