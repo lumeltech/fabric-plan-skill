@@ -17,8 +17,8 @@ def build_parser():
     ds=sp.add_parser('discover',help='Find bundled guides and supported operations for a business request; local/read-only')
     ds.add_argument('query',nargs='?',default='');ds.add_argument('--module');ds.add_argument('--list',action='store_true');ds.add_argument('--json',action='store_true')
     dl=ds.add_mutually_exclusive_group();dl.add_argument('--limit',type=int,default=3,help='Ranked matches to show (default 3)');dl.add_argument('--all',action='store_true',help='Show every ranked match')
-    uc=sp.add_parser('usecase',help='Self-contained five-business-case discovery, model intake and local construction')
-    uc.add_argument('action',choices=['list','show','model','build']);uc.add_argument('--case');uc.add_argument('--recipe');uc.add_argument('--config');uc.add_argument('--model');uc.add_argument('--run');uc.add_argument('--name');uc.add_argument('--out')
+    uc=sp.add_parser('usecase',help='Self-contained five-business-case discovery, complete construction and delivery')
+    uc.add_argument('action',choices=['list','show','model','build','complete','deliver']);uc.add_argument('--case');uc.add_argument('--recipe');uc.add_argument('--config');uc.add_argument('--model');uc.add_argument('--run');uc.add_argument('--name');uc.add_argument('--out')
     bi=sp.add_parser('plan-intent',help='Route agent-interpreted business outcomes, dependencies and unresolved decisions; local only')
     bi.add_argument('--input',required=True);bi.add_argument('--out',required=True)
     fm=sp.add_parser('format-matrix',help='Offline typed Matrix style candidate, preserved state and requirement coverage')
@@ -159,6 +159,22 @@ def main():
             if not args.config or not args.run:raise ValueError('usecase model requires --config and --run')
             result=usecases.current_model(load(args.config),args.run)
             print(dumps({'model':str(Path(args.run)/'current-model.json'),'fields':len(result['fields'])}))
+        elif args.action=='deliver':
+            if not selected or not args.run or not args.config:raise ValueError('usecase deliver requires --case or --recipe, --config and --run')
+            config=load(args.config)
+            if args.model:
+                model=load(args.model)
+            else:
+                model_path=Path(args.run)/'model/current-model.json'
+                model=load(model_path) if model_path.exists() else usecases.current_model(config,str(Path(args.run)/'model'))
+            from runtime.usecase_composer import deliver
+            result=deliver(selected,config,model,args.run,args.name)
+            print(dumps(result))
+        elif args.action=='complete':
+            if not selected or not args.model or not args.run:raise ValueError('usecase complete requires --case or --recipe, --model and --run')
+            from runtime.usecase_composer import complete_recipe
+            _,case,name=complete_recipe(selected,load(args.model),args.run,args.name)
+            print(dumps({'name':name,'expected':case['expected'],'status':'complete connected recipe; runtime validation not run'}))
         else:
             if not selected or not args.model or not args.run:raise ValueError('usecase build requires --case or --recipe, --model and --run')
             _,case,name=usecases.prepare(selected,load(args.model),args.run,args.name)

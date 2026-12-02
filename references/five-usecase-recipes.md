@@ -82,8 +82,7 @@ PowerBIDatasets connection; do not change hostnames by string substitution.
 
 ```text
 python scripts/plan.py usecase model --config destination.json --run runs/model
-python scripts/plan.py usecase build --case 02-workforce-merit --model runs/model/current-model.json --run runs/merit
-
+python scripts/plan.py usecase complete --case 02-workforce-merit --model runs/model/current-model.json --run runs/merit --name "Workforce Merit 2026"
 ```
 
 `model` reads metadata through the public semantic-model API, not model values.
@@ -94,12 +93,24 @@ the format described in the runtime guide. The actual connection identity is a
 separate required input; it is not inferred from a model's source SQL connection.
 
 `build` compiles the base application locally and records the remaining phases in
-`phase-ledger.json`: create/import, the recipe's linked, formula, commentary and
-comparison extensions, and role-specific Home publication. No `usecase`
-subcommand writes to a workspace. Author the pending extensions into the
-definition, then publish the reviewed definition with `api create`, as the runtime
-guide describes, under the user's deployment authorization. The default name is
-the business title plus Unix seconds; `--name` chooses a different explicit name.
+`phase-ledger.json`. `complete` composes the supported links, formulas, commentary,
+comparison charts and presentation into one validated local definition. It avoids
+the repeated agent-side build/inspect cycle while preserving the same evidence.
+For recipes with a quarterly Forecast link, use the documented component phases;
+the one-pass composer reports that branch as unimplemented rather than dropping it.
+
+For an authorized end-to-end delivery, use:
+
+```text
+python scripts/plan.py usecase deliver --case 05-currency-risk --config destination.json --model runs/model/current-model.json --run runs/currency --name "Risk Adjusted Currency Outlook"
+```
+
+`deliver` creates the complete definition, exports the saved Plan and verifies the
+authored definition in one resumable process. If `--model` is omitted, it reuses
+`run/model/current-model.json` or resolves current model metadata through the
+destination config. The destination `name` must match the authored `--name`.
+The default name is the business title plus Unix seconds for `build`/`complete`;
+explicit names are recommended for reproducible delivery.
 Reuse a run directory only to resume the same build: a changed recipe, model or
 name is rejected rather than rebuilt.
 

@@ -8,6 +8,7 @@ from runtime.filters import ensure_axis_filters,select_axis_filter
 from runtime.display_defaults import (auto_number_formatting,planning_display_defaults,
                                       clear_measure_filter_selections,measure_filter_card)
 from runtime.usecases import catalog,recipe,field_requirements,prepare
+from runtime.usecase_composer import complete_recipe
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -120,5 +121,30 @@ class DisplayDefaultsTests(unittest.TestCase):
                     self.assertEqual(selected[0]['pivotAssignments'][0]['columnName'],'Year')
                     for m in vs['manage_measures']:
                         self.assertTrue(any(e['format'].get('13')=='auto' for e in vs['formatConfig']['measure'][m['id']]),(c['id'],m['label']))
+
+    def test_currency_recipe_can_complete_connected_graph_in_one_pass(self):
+        c=recipe('05-currency-risk')
+        native={m['source'] for s in c['spec']['sheets'] for m in s['measures'] if m['kind']=='Native'}
+        fields=[]
+        for key in field_requirements(c):
+            table,col=key.split('[',1);col=col[:-1]
+            fields.append({'id':key,'tableName':table,'columnName':col,
+                'columnType':'Measure' if key in native else 'Column',
+                'dataType':'Double' if key in native else 'Int64' if col in ('Year','Quarter','MonthNumber') or col.endswith(('ID','Key')) else 'String'})
+        model={'reference':json.loads((ROOT/'assets/fixtures/model.json').read_text())['reference'],'fields':fields}
+        with tempfile.TemporaryDirectory() as tmp:
+            authored,_,_=complete_recipe(c,model,tmp,'Offline connected outlook')
+            self.assertEqual(authored['composition']['status'],'locally-composed')
+            raw=authored['raw']
+            records=sum(len(part['columns']) for path,part in raw.items() if path.endswith('/dataInput.json'))
+            self.assertEqual(records,19)
+            charts=[part['properties'] for path,part in raw.items()
+                    if path.endswith('/properties.json') and part['properties'].get('visualType')==50]
+            self.assertEqual(len(charts),6)
+            for chart in charts:
+                measures=[assignment for assignment in chart['pivotAssignments']
+                          if assignment.get('dataRoleType')=='Measure']
+                self.assertEqual({item['bucketId'] for item in measures},{'AC','PY'})
+            self.assertTrue((Path(tmp)/'completed-definition.json').exists())
 
 if __name__=='__main__':unittest.main()

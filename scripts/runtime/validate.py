@@ -391,6 +391,8 @@ def public_schema_view(path,obj):
                     tagged=item.get(key)
                     if isinstance(tagged,dict) and set(tagged)=={'Static'} and isinstance(tagged['Static'],(int,float)) and not isinstance(tagged['Static'],bool):
                         item[key]=tagged['Static'];normalized=True
+                    elif isinstance(tagged,dict) and set(tagged)=={'Measure'} and isinstance(tagged['Measure'],str) and tagged['Measure']:
+                        item[key]=None;normalized=True
                 col_type=item.get('column_type')
                 if isinstance(col_type,dict) and len(col_type)==1:
                     kind,meta=next(iter(col_type.items()))
