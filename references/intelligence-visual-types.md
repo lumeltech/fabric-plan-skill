@@ -23,7 +23,7 @@ Classification reads current exported or locally built properties. It never cont
 | KPI card, column chart, IBCS recipe chart | Constructs it from the current model or query catalog and completes the field registrations. | `intelligence`, `integrated-variance` |
 | Semantic slicer, text block, Page Navigator | Constructs it with placement and navigation rules, for a new or an existing dashboard. | `intelligence`, `navigator` |
 | Embedded Planning workbench, Matrix table | Constructs the page-local reference to the directly owned visual, or a Matrix in its place. | `embed`, `intelligence` |
-| PowerTable | Constructs a visible sheet. When no connection resolves, the source binding is deferred. | `powertable`, `maintenance-shell` |
+| PowerTable | Constructs a visible sheet bound to a resolved connection and an existing table. | `powertable` |
 | Decomposition and organization trees | Constructs the tree from model dimensions and values. | `intelligence` |
 | Row and measure trees | **Names and preserves only.** Fabric's editor does not offer them. | `visual-type-coverage` |
 | Gantt, Map, Shape, Image, Box, Adhoc Matrix, buttons, bookmark tabs and other Analytics+ chart families | **Not named or constructed.** Keep them unchanged and report them as unclassified. | — |

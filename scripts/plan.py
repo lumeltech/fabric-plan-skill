@@ -63,7 +63,7 @@ def build_parser():
     e=sp.add_parser('encode',help='Pack a raw definition into an envelope after the stored-value check'); e.add_argument('raw'); e.add_argument('--out',required=True)
     a=sp.add_parser('audit-layout',help='Report dashboard tile overlaps and gaps from a saved layout response'); a.add_argument('response'); a.add_argument('--gap',type=float,default=0)
     da=sp.add_parser('audit-definition',help='Audit a raw definition to a findings file; --home confirms the saved Everyone Home layout; runtime behavior is verified separately'); da.add_argument('raw'); da.add_argument('--out',required=True); da.add_argument('--capture-intent'); da.add_argument('--intent'); da.add_argument('--home')
-    r=sp.add_parser('reference',help='Print a bundled reference guide, its heading list, or one heading section'); r.add_argument('name'); r.add_argument('--heading'); r.add_argument('--list',action='store_true')
+    r=sp.add_parser('reference',help='Print a bundled reference guide, its heading list, one heading section, or the table rows that match a text'); r.add_argument('name'); r.add_argument('--heading'); r.add_argument('--rows',help='print only the table rows containing this text, under their header row'); r.add_argument('--list',action='store_true')
     t=sp.add_parser('test',help='Run the unittest suite in a separate process; nothing ships live calls there')
     fre=sp.add_parser('forecast-repair',help='Prepare a scoped ALM update from a working reference sheet')
     fre.add_argument('--baseline',required=True);fre.add_argument('--input',required=True);fre.add_argument('--out',required=True)
@@ -89,7 +89,6 @@ def build_parser():
         bm.add_argument('--input',required=True);bm.add_argument('--out',required=True)
     api=sp.add_parser('api',help='Call one public Fabric Plan route; export/list/get read, create/update write; blank create, rename and delete belong to plan-cli'); api.add_argument('action',choices=['export','create','update','list','get']); api.add_argument('--config',required=True); api.add_argument('--payload'); api.add_argument('--run',required=True); api.add_argument('--label',required=True)
     w=sp.add_parser('provision',help='Create or resume a Plan from config, model and spec; writes only to the named destination'); w.add_argument('--config',required=True); w.add_argument('--model',required=True); w.add_argument('--spec',required=True); w.add_argument('--run',required=True)
-    ms=sp.add_parser('prepare-maintenance',help='Add deferred PowerTable sheets to a baseline; publish and bind the catalog separately');ms.add_argument('--baseline',required=True);ms.add_argument('--requests',required=True);ms.add_argument('--out',required=True)
     ps=sp.add_parser('prepare-scope',help='Map a spec onto supported features with retained scope and per-feature coverage');ps.add_argument('--spec',required=True);ps.add_argument('--model');ps.add_argument('--out',required=True)
     cb=sp.add_parser('construct-native',help='Build one native source object, such as an anchor, rule or navigator, from a request'); cb.add_argument('action',choices=['anchor','number-parameter','input','formula','cube-settings','rule','weighted-rule','powertable-source','powertable-rows','navigator','dimension-mapping','table-column','bridge-consumer','contribution','embedded-planning','planning-blend','attribute-mapping','constant-mapping','repeat-mapping','mapping-table','blend-from-visuals','attribute-refs','dimension-hash','home-layout','query-fields','visual-type','chart-theme','plan-theme','chart-style','chart-filter-audit','consumer-audit','import-bindings','arial-fonts','sql-table','blend-snapshot-merge','definition-patch','lookup-mapping']); cb.add_argument('--input',required=True); cb.add_argument('--out',required=True)
     cb.add_argument('--authored',help='construction.json from build, passed to a kind that reads the authored application')
@@ -308,6 +307,17 @@ def main():
             for i in range(start+1,len(lines)):
                 if lines[i].startswith('#') and len(lines[i])-len(lines[i].lstrip('#'))<=level: end=i; break
             print('\n'.join(lines[start:end]))
+        elif args.rows:
+            # A worked-case table can be thousands of tokens; print only its matching rows.
+            needle=args.rows.casefold(); rule=re.compile(r'^\|[\s:|-]+\|$'); out=[]; table=None; shown=False
+            for i,s in enumerate(lines):
+                if not s.startswith('|'): table=None; continue
+                if table is None and i+1<len(lines) and rule.match(lines[i+1].strip()): table=[s,lines[i+1]]; shown=False; continue
+                if rule.match(s.strip()) or table is None or needle not in s.casefold(): continue
+                if not shown: out+=table; shown=True
+                out.append(s)
+            if not out: raise ValueError('No table row matches '+args.rows+'; use --list or read the guide')
+            print('\n'.join(out))
         else: print(text)
     elif args.cmd in ('bridge-planning-catalog','check-bridge-mappings','resolve-bridge-output','bind-bridge-outputs'):
         from runtime import bridge_identity
@@ -358,11 +368,6 @@ def main():
         result=factories[args.action](**request)
         if args.action=='import-bindings':result={'properties':result[0],'changes':result[1]}
         save(args.out,result);print('Constructed source-contract payload; destination compatibility/execution not yet verified.')
-    elif args.cmd=='prepare-maintenance':
-        from runtime.maintenance_shells import add_deferred_powertables
-        envelope,manifest=add_deferred_powertables(load(args.baseline),load(args.requests));out=Path(args.out)
-        save(out/'envelope.json',envelope);save(out/'decoded.json',unpack(envelope));save(out/'maintenance-manifest.json',manifest)
-        print('Prepared native PowerTable sheets; connection and table binding deferred. Publish and verify the sheet catalog.')
     elif args.cmd=='prepare-scope':
         from runtime.scope import prepare_scope
         from runtime.workflow import SUPPORTED

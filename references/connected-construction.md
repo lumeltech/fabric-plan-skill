@@ -9,7 +9,7 @@ Related routes:
 - Typed formatting and stable leaf storage: `scripts/plan.py format-matrix` and `scripts/plan.py leaf-key-mapping`; read the dimension leaf keys guide. Formatting is offline-tested, not render-certified.
 - External Context, slicers, cards, text and page-local embedded geometry: read the context intelligence guide. Scenario rows and grid-only dashboards are not equivalent substitutes.
 - Forecast review: `scripts/runtime/forecast_review.py` constructs From Sheets SUM, quarterly commentary and variance, negative formatting and comparison charts as a library only. With no registered command, report that phase as unavailable and use `forecast-repair` for a scoped ALM update from a working reference sheet. Forecast defaults inherit a working reference, otherwise UTC and distribute-to-children=true.
-- An unbindable PowerTable becomes a visible PowerTable sheet with a deferred connection, as the deferred PowerTable connections guide describes; never omit the sheet solely for a connection gap. Keep chart visual-level field registrations (chart visual filters guide).
+- A PowerTable needs a resolved connection and an existing table. When none can be bound, add no placeholder sheet: report that PowerTable as blocked and continue the independent modules. Keep chart visual-level field registrations (chart visual filters guide).
 
 ## Contents
 

@@ -31,6 +31,7 @@ imitate them, and do not present them as Fabric REST APIs.
 - [Forms and Automations](#forms-and-automations)
 - [Approvals](#approvals)
 - [Existing tables: keys, lookups and analysis](#existing-tables-keys-lookups-and-analysis)
+- [Connections and sheet-only PowerTables](#connections-and-sheet-only-powertables)
 
 ## Column defaults
 
@@ -246,3 +247,25 @@ grain before aggregation. Count unmatched keys, nulls and duplicate masters;
 a many-to-many match can multiply totals. Qualify currency and effective date
 when comparing snapshots. If all you have is schema, report which joins and
 checks are possible, not counts or conclusions about actual data.
+
+## Connections and sheet-only PowerTables
+
+A Fabric control-plane token is not a persistent SQL connection credential. A listed
+connection and an imported `connectionId` do not prove that the service can resolve that
+connection's credential for a PowerTable source or reach SQL.
+
+Keep the cloud connection ID, PowerTable source ID, visual ID, SQL artifact ID, host,
+database and schema/table distinct. A connection catalog entry, a source import, a schema
+read and a row save are separate evidence stages: when one fails and another succeeds,
+report both before changing routes. Read the SQL metadata of each table; one table's integer
+key can be identity-generated while another's is not.
+
+A Plan built elsewhere may hold a PowerTable sheet with no configured visual, which the
+product shows as its welcome screen. `validate_plan` refuses such a definition, so this skill
+can neither update nor re-create that Plan until the sheet is configured or removed in the
+product. Before changing anything, export the Plan and inspect the sheet's visual declaration
+with its `properties.json`, `source.json`, `columnConfigs.json` and `sourceSettings.json`; a
+`sheet.json` alone cannot show a grid. The Plan's bound connections are listed by the public
+[List Item Connections](https://learn.microsoft.com/en-us/rest/api/fabric/core/items/list-item-connections)
+API, which this skill's client does not call; a bound semantic-model connection is not a SQL
+source binding. Record schema, data, lookup and save evidence separately.

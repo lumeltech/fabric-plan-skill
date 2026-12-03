@@ -2,7 +2,7 @@ audience: internal
 
 ### Added
 
-- **`fabric-plan-skill` runtime and CLI.** `scripts/plan.py` exposes 49 subcommands over
+- **`fabric-plan-skill` runtime and CLI.** `scripts/plan.py` exposes 48 subcommands over
   `scripts/runtime/` (76 modules, Python standard library only). `scripts/tools/` holds the Node
   helpers for LZ-UTF8 payloads, HTTPS on managed Windows and visual placement, and
   `scripts/vendor/lzutf8/` the pinned library. `RUNTIME_CEILINGS` in `tests/test_package_policy.py`
@@ -62,7 +62,8 @@ audience: internal
   `plan-theme`, `chart-style`, `chart-filter-audit`, `consumer-audit`, `import-bindings`,
   `arial-fonts`, `sql-table`, `blend-snapshot-merge`, `definition-patch` and `lookup-mapping`), and
   an `--authored` option that passes the build's `construction.json` to a kind that reads it.
-  `blend-from-visuals` also takes a `cube_catalog`. No guide shows Python to write any more, a test
+  `blend-from-visuals` also takes a `cube_catalog`, and `reference --rows <text>` prints only the
+  matching rows of a long worked-case table. No guide shows Python to write any more, a test
   refuses a call into the runtime in a code block of any language, and every catalog action names a
   command. `runtime.sql_definition.read_sql_project` still has no command, because it needs a live
   client. The dimension hashing guide gives the `dimension-hash` request and its input rules, not
@@ -112,6 +113,9 @@ audience: internal
   requests over. For the same reason the copy-an-existing-Plan route was not ported: it starts with
   a blank create, a rename and a delete.
 - `runtime.export_lineage`, `runtime.readback` and helper functions that no command reached.
+- The deferred-connection PowerTable flow: `prepare-maintenance`, `runtime.maintenance_shells` and its
+  guide. `validate_plan` refuses a PowerTable sheet with no configured source visual, so a sheet-only
+  placeholder can no longer be published; an unbindable PowerTable is reported as blocked.
 
 ### Fixed
 

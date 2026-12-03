@@ -1,4 +1,4 @@
-"""Read, merge and compare the portable Blend snapshot without changing its wire format."""
+"""Read, merge and compare the portable Blend snapshot without changing its wire format. Ported from Lumel's agentic build: Lumel's own code, under this package's licence."""
 from copy import deepcopy
 
 from .blend import check_lookup_identity, qualified_attribute

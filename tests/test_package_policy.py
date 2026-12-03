@@ -122,7 +122,7 @@ TEXT_SUFFIXES = {".md", ".json", ".py", ".yml", ".yaml", ".txt", ".cjs", ".js"}
 # chart-filter-audit) map existing callables and add no line. Discovery ties resolve in the catalog's
 # recorded order, so module ids can be renamed without reordering results, and the transport
 # reads the telemetry name from the SKILL.md front matter. No module or subcommand was added.
-# +Blend snapshot module and guardrails ported from the agentic build.
+# +Blend snapshot module and guardrails, ported from Lumel's agentic build (Lumel's own code).
 # +93 lines: the application-baseline profile. A spec that names it is built with the house
 # baseline exactly as before; without it, build and provision write only what the spec declares,
 # a dashboard has a navigator only on request, and product_font takes the baseline's Arial out.
@@ -130,7 +130,11 @@ TEXT_SUFFIXES = {".md", ".json", ".py", ".yml", ".yaml", ".txt", ".cjs", ".js"}
 # +3 over that ceiling (+40 lines in all): the api command's destination checks in the transport,
 # validate_destination, model_reference_guard and reject_duplicate_plan_name, so a create or update
 # with a malformed destination, the wrong semantic model or an existing Plan name is refused first.
-RUNTIME_CEILINGS = {"modules": 77, "lines": 11779, "subcommands": 49}
+# +5 lines: validate_plan refuses a PowerTable source without its schema, table, database, host or
+# connection, and a PowerTable sheet without a source visual.
+# -1 module, -38 lines, -1 subcommand: the deferred-connection flow (prepare-maintenance and
+# runtime.maintenance_shells) is removed, because a sheet-only PowerTable no longer validates.
+RUNTIME_CEILINGS = {"modules": 76, "lines": 11746, "subcommands": 48}
 
 
 def cli_subcommands():

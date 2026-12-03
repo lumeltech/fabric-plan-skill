@@ -935,16 +935,6 @@
         "runtime.home_fit.home_content"
       ]
     },
-    "maintenance-shell": {
-      "phase": "local",
-      "description": "Prepare deferred PowerTable sheets locally: blank sheet registry entries and the maintenance manifest, with no remote mutation or SQL operation.",
-      "inputs": "A fresh exported baseline, an array of requested name/table entries, and an output directory.",
-      "command": "python scripts/plan.py prepare-maintenance --baseline baseline.json --requests requests.json --out prepared",
-      "symbols": [
-        "runtime.maintenance_shells.blank_powertable",
-        "runtime.maintenance_shells.add_deferred_powertables"
-      ]
-    },
     "planning-blend": {
       "phase": "local",
       "description": "Construct and atomically compose the portable blend definition, target mappings and target Values assignment for resolved Planning forecasts. Local composition rejects orphan BlendMeasure bindings.",
@@ -1696,11 +1686,6 @@
       "guides": [
         {
           "file": "powertable.md"
-        },
-        {
-          "file": "maintenance-deferred-connection.md",
-          "title": "PowerTable sheets created now and bound to a connection later.",
-          "command": "python scripts/plan.py reference maintenance-deferred-connection.md"
         }
       ],
       "operations": [
@@ -1711,8 +1696,7 @@
         "powertable-row-access",
         "powertable-forms",
         "powertable-automations",
-        "powertable-approvals",
-        "maintenance-shell"
+        "powertable-approvals"
       ],
       "aliases": [
         "employee master",
