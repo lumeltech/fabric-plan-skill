@@ -12,7 +12,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scripts'))
 from runtime.codec import save
-from runtime.transport import Client, plan_operation
+from runtime.transport import Client, plan_operation, reject_duplicate_plan_name, validate_destination, model_reference_guard
 
 BASE = 'https://api.fabric.microsoft.com/v1'
 PLANS = BASE + '/workspaces/w/plans'
@@ -51,6 +51,37 @@ class PlanItemTests(unittest.TestCase):
         self.assertEqual(self.calls, [('GET', PLANS + '/p', None)])
         with self.assertRaises(ValueError):
             plan_operation(c, 'w', 'get')
+
+    def test_duplicate_plan_name_is_rejected_before_create(self):
+        c = self.client([ok({'value': [
+            {'id': 'p1', 'displayName': 'Budget'},
+            {'id': 'p2', 'displayName': 'Budget 2027'},
+        ]})])
+        with self.assertRaisesRegex(ValueError, 'p1.*use that Plan or choose a new name'):
+            reject_duplicate_plan_name(c, 'w', 'Budget')
+
+    def test_destination_preflight_reports_missing_required_ids(self):
+        with self.assertRaisesRegex(ValueError, 'workspaceId'):
+            validate_destination({'apiBase': BASE, 'tokenEnvironment': 'TEST_TOKEN'}, 'list')
+        with self.assertRaisesRegex(ValueError, 'planId'):
+            validate_destination({
+                'apiBase': BASE, 'tokenEnvironment': 'TEST_TOKEN', 'workspaceId': 'w'
+            }, 'export')
+
+    def test_model_reference_guard_catches_wrong_model(self):
+        raw = {'definition.json': {
+            'semanticModelReference': {
+                'semanticModelId': 'model-a',
+                'semanticModelWorkspaceId': 'w-a',
+                'semanticModelName': 'Model A',
+            }
+        }}
+        with self.assertRaisesRegex(ValueError, 'Semantic model mismatch'):
+            model_reference_guard(raw, {'modelReference': {
+                'semanticModelId': 'model-b',
+                'semanticModelWorkspaceId': 'w-b',
+                'semanticModelName': 'Model B',
+            }})
 
 class PlanItemCommandTests(unittest.TestCase):
     def run_api(self, action, config):

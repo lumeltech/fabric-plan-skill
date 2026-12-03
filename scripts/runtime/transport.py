@@ -200,6 +200,44 @@ class Client:
             route=r.get('continuationUri')
             if not route and r.get('continuationToken'): raise ValueError('Continuation token requires endpoint-specific parameter adapter')
         return values
+
+def validate_destination(config,action):
+    """Fail before a write with actionable target/config errors."""
+    if not isinstance(config,dict): raise ValueError('Destination config must be a JSON object')
+    if not isinstance(config.get('apiBase'),str): raise ValueError('Destination config needs apiBase')
+    if not isinstance(config.get('workspaceId'),str) or not config['workspaceId'].strip():
+        raise ValueError('Destination config needs workspaceId')
+    if not isinstance(config.get('tokenEnvironment'),str) or not config['tokenEnvironment'].strip():
+        raise ValueError('Destination config needs tokenEnvironment')
+    if action in ('export','update','get') and not isinstance(config.get('planId'),str):
+        raise ValueError(action+' requires planId')
+    if action=='update' and not isinstance(config.get('baselineSha256'),str):
+        raise ValueError('Update requires reviewed baselineSha256')
+    if action in ('create','update') and config.get('authorizedMutation') is not True:
+        raise ValueError('Set authorizedMutation only from current user-authorized scope')
+
+def model_reference_guard(raw,config):
+    """Keep a definition bound to the model explicitly named by the destination."""
+    model=config.get('modelReference')
+    if not isinstance(model,dict): return
+    root=raw.get('definition.json') if isinstance(raw,dict) else None
+    if not isinstance(root,dict): raise ValueError('Definition has no definition.json part')
+    reference=root.get('semanticModelReference')
+    if not isinstance(reference,dict): raise ValueError('Definition has no semanticModelReference')
+    for key in ('semanticModelId','semanticModelWorkspaceId','semanticModelName'):
+        expected=model.get(key)
+        if isinstance(expected,str) and expected and reference.get(key)!=expected:
+            raise ValueError('Semantic model mismatch: '+key+' is '+str(reference.get(key))+'; destination expects '+expected)
+
+def reject_duplicate_plan_name(client,workspace,name):
+    """Return an existing exact-name Plan instead of sending a duplicate create."""
+    if not isinstance(name,str) or not name.strip(): raise ValueError('Create requires a non-empty display name')
+    matches=[item for item in plan_operation(client,workspace,'list')['body']['value']
+             if item.get('displayName')==name]
+    if matches:
+        ids=', '.join(str(item.get('id')) for item in matches)
+        raise ValueError('Plan displayName already exists: '+name+' ('+ids+'); use that Plan or choose a new name')
+
 def plan_operation(client,workspace,kind,plan_id=None,definition=None,name=None,label='plan',baseline_hash=None):
     base='/workspaces/'+urllib.parse.quote(workspace,safe='')+'/plans'
     if kind=='list': return {'status':200,'body':{'value':client.paged(base)}}

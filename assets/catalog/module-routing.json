@@ -672,7 +672,7 @@
     },
     "check-application-presentation": {
       "phase": "local",
-      "description": "Check required Intelligence header, slicers, charts and embedded owner coverage offline.",
+      "description": "Check the application-baseline profile's Intelligence header, slicers, charts and embedded owner coverage offline.",
       "inputs": "See planning-presentation.md for the complete request shape and synthetic example.",
       "command": "python scripts/plan.py check-application-presentation --input input.json --out output.json",
       "symbols": [
@@ -2125,9 +2125,9 @@
         "missing page navigator"
       ],
       "businessRequests": [
-        "Every Intelligence dashboard must have a visible Page Navigator by default, even when the prompt omits navigation.",
+        "With the house baseline, every Intelligence dashboard has a visible Page Navigator, even when the prompt omits navigation.",
         "Create any planning flow, including a two-sheet or screenshot-based request.",
-        "Always use Arial, enable native Home and provide Intelligence coverage for every Planning sheet.",
+        "Use the house baseline: Arial, native Home and Intelligence coverage for every Planning sheet.",
         "Prevent a component-only save from being reported as a completed application."
       ],
       "prerequisites": "Resolved semantic sources, all Planning owners, business captions and actual Home/dashboard save receipts.",
@@ -2205,7 +2205,7 @@
       "businessRequests": [
         "Show sales in millions and margins as percentages.",
         "Describe each planning sheet with a rich header, distinguish input/formula/Power BI measures, and provide slicers/charts above its embedded grid.",
-        "Create every application with mandatory role colors, rich headers, embedded dashboards and a visible Home landing page.",
+        "Create an application with the house baseline: role colors, rich headers, embedded dashboards and a visible Home landing page.",
         "Show assigned measures in the filter pane as All without preset restrictions; use Auto number formatting and keep requested Year selections on the Year dimension only."
       ],
       "prerequisites": "Measure data types, units, currency and exact native format entries.",
@@ -2349,7 +2349,7 @@
       "businessRequests": [
         "Align the dashboard and make labels and grid text legible.",
         "Describe each planning sheet with a rich header, distinguish input/formula/Power BI measures, and provide slicers/charts above its embedded grid.",
-        "Create every application with mandatory role colors, rich headers, embedded dashboards and a visible Home landing page."
+        "Create an application with the house baseline: role colors, rich headers, embedded dashboards and a visible Home landing page."
       ],
       "prerequisites": "Real canvas/visual dimensions, typography and content volume.",
       "limitations": "Selected Matrix typography/header/Column Style/ordered-format/size and numeric single-condition CF constructors are shipped. General rule families, Shell/Charts/PowerTable styling and exact hover/selection demands require their own contracts. Native defaults provenance and rendering limits are explicit in the bundled formatting guides. Not available in this package: native visual placement.",
@@ -2503,9 +2503,9 @@
         "missing page navigator"
       ],
       "businessRequests": [
-        "Every Intelligence dashboard must have a visible Page Navigator by default, even when the prompt omits navigation.",
+        "With the house baseline, every Intelligence dashboard has a visible Page Navigator, even when the prompt omits navigation.",
         "Place monthly planning and quarterly review workbenches inside Intelligence dashboards.",
-        "Create every application with mandatory role colors, rich headers, embedded dashboards and a visible Home landing page.",
+        "Create an application with the house baseline: role colors, rich headers, embedded dashboards and a visible Home landing page.",
         "Keep Planning columns visible across edit/read switching and supply complete column presentation and measure cards.",
         "Compare actuals, forecasts, targets, salary or risk-adjusted outlook against a baseline with integrated variance bars."
       ],
@@ -2549,7 +2549,7 @@
       "businessRequests": [
         "Add a planning sheet title and explanatory header.",
         "Describe each planning sheet with a rich header, distinguish input/formula/Power BI measures, and provide slicers/charts above its embedded grid.",
-        "Create every application with mandatory role colors, rich headers, embedded dashboards and a visible Home landing page."
+        "Create an application with the house baseline: role colors, rich headers, embedded dashboards and a visible Home landing page."
       ],
       "prerequisites": "Plain business title/body text and content height.",
       "limitations": "Complete Planning TEXT description canvas is shipped. Arbitrary header images, charts, KPI leaves and dynamic content remain separate contracts.",
