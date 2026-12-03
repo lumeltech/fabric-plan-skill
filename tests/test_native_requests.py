@@ -174,6 +174,73 @@ class ChartAndThemeRequestKinds(unittest.TestCase):
             construct('chart-filter-audit', {'props': {'pivotAssignments': [field('Revenue')]}})
 
 
+class ConsumerTypographyAndSchemaRequestKinds(unittest.TestCase):
+    """Kinds for the consumer repair, font and SQL table steps the guides describe."""
+
+    def setUp(self):
+        from runtime.chart_filters import ensure_chart_filters
+
+        self.queries = {'7': {'id': 'Qcurrent', 'sqlPk': '7', 'sourceId': 'S-current', 'name': 'Workforce', 'status': 400,
+                              'meta': {'selectedMeasures': [{'id': '18446744073709551614', 'name': 'Pay', 'type': 'DOUBLE'}]}}}
+        field = {'id': '7[18446744073709551614]', 'sourceId': '7[18446744073709551614]', 'queryId': '7',
+                 'tableName': 'Workforce', 'columnName': 'Pay', 'sourceType': 'InfoBridge', 'columnType': 'Column',
+                 'aggregationType': 'sum', 'bucketId': 'AC', 'dataRoleType': 'Measure', 'dataType': 'Double',
+                 'measureGuid': 'existing-alias'}
+        self.intended = {'visualType': 50, 'pivotAssignments': [field]}
+        ensure_chart_filters(self.intended)
+        # What an import can leave behind: the chart and its filter card agree on a wrong output ID.
+        self.current = load_round_trip(self.intended)
+        card = self.current['superFilterAssignments'][0]
+        for assignment in (self.current['pivotAssignments'][0], card['pivotAssignments'][0]):
+            assignment.update(id='7[11]', sourceId='7[11]')
+        card['configuration']['sort'][0].update(id='7[11]', columnId='7[11]')
+
+    def test_consumer_audit_checks_a_visual_against_the_current_query_catalog(self):
+        report = construct('consumer-audit', {'props': self.intended, 'queries': self.queries})
+        self.assertEqual(report['infoBridgeReferences'], 2)
+        with self.assertRaises(ValueError):
+            construct('consumer-audit', {'props': self.current, 'queries': self.queries})
+
+    def test_import_bindings_returns_the_repaired_properties_and_the_changes(self):
+        result = construct('import-bindings', {'current': self.current, 'intended': self.intended,
+                                               'queries': self.queries})
+        self.assertEqual(set(result), {'properties', 'changes'})
+        fixed, changes = result['properties'], result['changes']
+        self.assertEqual(fixed, load_round_trip(self.intended))
+        self.assertEqual(len(changes), 6)
+        self.assertEqual(fixed['pivotAssignments'][0]['measureGuid'], 'existing-alias')
+        with self.assertRaises(ValueError):
+            construct('import-bindings', {'current': self.current, 'intended': self.intended, 'queries': {}})
+
+    def test_arial_fonts_normalizes_style_boundaries_and_leaves_data_alone(self):
+        from runtime.application_typography import font_issues
+
+        properties = {'formula': '{"fontFamily":"Consolas"}', 'pivotAssignments': [{'id': 'field'}],
+                      'visualState': {'title': '{"style":"font-family: Calibri; color: red"}',
+                                      'formatConfig': {'measure': {'m': [{'format': {'4': 'Calibri', '3': 'red'}, 'order': 1}]}}}}
+        result = construct('arial-fonts', {'properties': properties})
+        self.assertFalse(font_issues(result['visualState']))
+        self.assertEqual(result['formula'], properties['formula'])
+        self.assertEqual(result['visualState']['formatConfig']['measure']['m'][0]['format'], {'4': 'Arial', '3': 'red'})
+
+    def test_sql_table_parses_a_create_table_script(self):
+        sql = """CREATE TABLE [dbo].[Product] (
+    [ProductID] INT NOT NULL,
+    [Code] NVARCHAR(20) NOT NULL,
+    [Price] DECIMAL(19,4) NOT NULL,
+    CONSTRAINT [PK] PRIMARY KEY CLUSTERED ([ProductID] ASC),
+    CONSTRAINT [UQ] UNIQUE NONCLUSTERED ([Code] ASC)
+);"""
+        table = construct('sql-table', {'sql': sql, 'schema': 'dbo', 'table': 'Product'})
+        columns = {column['name']: column['dbMeta'] for column in table['columns']}
+        self.assertEqual(list(columns), ['ProductID', 'Code', 'Price'])
+        self.assertTrue(columns['ProductID']['isPrimaryKey'])
+        self.assertTrue(columns['Code']['isUnique'])
+        self.assertEqual(columns['Price']['numericScale'], 4)
+        with self.assertRaises(ValueError):
+            construct('sql-table', {'sql': 'CREATE TABLE [dbo].[T] ([X] GEOGRAPHY NULL);', 'schema': 'dbo', 'table': 'T'})
+
+
 def load_round_trip(value):
     """The value as a command writes and reads it, so exact numbers compare in one form."""
     with tempfile.TemporaryDirectory() as folder:

@@ -20,9 +20,11 @@ The public Create Plan request places each embedded Planning matrix on its dashb
 ## Release layout
 
 The skill is four entries of this repository: `SKILL.md`, `references/`, `scripts/` and
-`assets/`. `python tests/stage_skill.py --out <dir>` copies exactly those into
-`<dir>/skills/fabric-plan-skill/` and checks the result. Add `--with-evals` to place the eval
-specs and graders under `<dir>/tests/evals/`, where a skills repository keeps them. The README,
+`assets/`. `python tests/stage_skill.py --out <dir>` copies those into
+`<dir>/skills/fabric-plan-skill/` and checks the result. It leaves out the examples and fixtures
+that no command reads and no guide names, which `package-manifest.json` lists as
+`repository-only-assets`. Add `--with-evals` to place the eval specs and graders under
+`<dir>/tests/evals/`, where a skills repository keeps them. The README,
 licence, manifests, unit tests and CI stay here. Follow the
 [packaging and publication boundary](SKILL.md#packaging-and-publication-boundary): use reviewed,
 tracked files only, and exclude private working material, native exports, caches and
@@ -31,6 +33,38 @@ task-specific outputs.
 Publishing a Fabric Plan is separate: send only its validated definition and
 required report assets through the documented workflow, never the repository
 folder or `_build/`.
+
+### Contribute it to a skills repository
+
+`tests/stage_skill.py` writes the skill into a checkout of a skills repository such as
+[microsoft/skills-for-fabric](https://github.com/microsoft/skills-for-fabric) and leaves the rest
+of that checkout alone. The other steps change that repository's own files, so do them there, on
+the pull request's branch. Its contribution guide is the authority for each one.
+
+1. **Stage.** `python tests/stage_skill.py --out <checkout> --with-evals` writes
+   `skills/fabric-plan-skill/` and this skill's folders under `tests/evals/`. It does not touch
+   the checkout's `common/`, its manifests or any other skill, and it fails when the staged
+   folder holds a literal that repository forbids in public content.
+2. **Add the skill to its bundle.** Add `./skills/fabric-plan-skill` to the `skills` list in
+   `plugins/fabric-skills/.github/plugin/plugin.json`.
+3. **Generate the skill manifest.** Run that repository's generator,
+   `python build/gen_apm_manifests.py --bump-changed --base-ref origin/main`, and commit the
+   `apm.yml` it writes into the skill folder. The `apm.yml` at the root of this repository is
+   not staged.
+4. **Record the owner.** Add the skill to `.github/skill-ownership.yml`. A team that owns no
+   skill there yet also needs a contact entry. Agree the entry with the owners of plan-cli first,
+   because both skills work on the Plan item.
+5. **Rename the release notes.** Copy the two fragments from `.changeset/` into the checkout's
+   `.changeset/`, replacing `PR-DRAFT` in each file name with `PR` and the pull request number.
+6. **Re-measure the startup budget.** Run `python .github/workflows/quality_checker.py` and read
+   `startup_metadata` in the `quality-report.json` it writes: the figure for the `fabric-skills`
+   bundle must not pass the ceiling beside it. This skill's 288-character description brought
+   that bundle exactly to its 16,000-character ceiling when it was last measured, so any growth
+   in another bundled skill puts it over. If it is over, shorten the description in the
+   `SKILL.md` front matter by the overrun and lower the figure in
+   `tests/test_enterprise_metadata.py` to match.
+7. **Run its checks.** Run that repository's eval-structure, ownership, coverage and changeset
+   checks, then its pre-PR agent evals, which need access to its test tenant.
 
 ## What it does
 
@@ -43,14 +77,16 @@ folder or `_build/`.
 | PowerTable | Existing or SQL-prepared tables with product column defaults, lookups, Row access, Forms and Automations; approver-user assignment has no public route |
 | Connected planning | InfoBridge sources, queries and mappings, Planning-source identity, From Sheets bindings |
 | Data sources | Semantic-model bindings, Fabric SQL and OneLake (From Sheets and From Queries) |
-| Dimensions | Dimension ID mapping, leaf keys and native XXH3 dimension hashing |
+| Dimensions | Dimension ID mapping, leaf keys, native dimension IDs and layout hashes |
 | Checks and repair | Definition validation, import-contract checks, layout and presentation audits, formatting and property repair that preserves IDs and stored values |
 | Business recipes | Five local construction examples (below); building a recipe does not verify live behavior |
 
-`build` and `provision` also apply this package's own authoring baseline: Arial on authored
-text, a visible Home page, an Intelligence dashboard per Planning sheet and a Page Navigator
-per dashboard. Fabric does not require those, and no option declines them; a Plan that skips
-part of the baseline fails `check-application-defaults` rather than passing with a note.
+`build` and `provision` write what the spec declares. A spec that carries
+`"profile": "application-baseline"` also gets this package's own house baseline: Arial on
+authored text, a visible Home page, an Intelligence dashboard per Planning sheet and a Page
+Navigator per dashboard. Fabric does not require those. With the profile, a Plan that skips
+part of the baseline fails `check-application-defaults` rather than passing with a note. The
+five business recipes below carry the profile; the bundled finance spec does not.
 
 ### Business use cases
 
@@ -131,6 +167,7 @@ workspace need an explicit destination file (see
 | `scripts/tools/` | Node helpers (payload codec, HTTP, visual placement) |
 | `scripts/vendor/lzutf8/` | Third-party LZ-UTF8 library (MIT) |
 | `assets/preservation-manifest.json` | Content-complete guide splits recorded with their combined hash |
+| `common/` | Copy of Microsoft's shared Fabric guidance, staged beside the skill only for a standalone package |
 | `tests/` | Offline unit tests (`tests/evals/` holds the Vally smoke and full evals) |
 
 For dashboards embedded in a Plan, use the direct [planning references](SKILL.md#planning-references).
@@ -188,6 +225,10 @@ MIT; see [LICENSE](LICENSE). Third-party code and data keep their own licences, 
 [THIRD-PARTY-NOTICES](assets/THIRD-PARTY-NOTICES.md): the vendored lzutf8 library (MIT, in
 `scripts/vendor/lzutf8/LICENSE.txt`), the xxHash translation (BSD 2-Clause), the Fabric Plan
 definition schemas and the Arial glyph widths.
+
+`common/` is a copy of the shared guidance in
+[microsoft/skills-for-fabric](https://github.com/microsoft/skills-for-fabric), Copyright (c) 2026
+Microsoft Corporation, under the MIT licence in `common/LICENSE`. It is not part of the skill folder.
 
 ### IBCS
 

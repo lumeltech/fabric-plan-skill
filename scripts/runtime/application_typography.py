@@ -8,6 +8,8 @@ from .codec import loads,dumps
 
 FONT_KEYS = {'fontFamily', 'font_family', 'headerFontFamily', 'titleFontFamily'}
 CSS_FONT = re.compile(r'font-family\s*:\s*([^;<>]+?)(?=;|["\']?\s*>|$)', re.I)
+# One Arial declaration with its separator, so removing it leaves valid CSS behind.
+ARIAL_CSS = re.compile(r'font-family\s*:\s*Arial\s*(?:,[^;<>"\']*)?;?\s*', re.I)
 
 def arial(value):
     return isinstance(value, str) and value.split(',')[0].strip(' \t\r\n\"\'').casefold() == 'arial'
@@ -52,6 +54,42 @@ def require_arial(raw,home_layout):
     issues.extend(font_issues(home_layout,'Home'))
     if issues:raise ValueError('Required Arial font missing or overridden: '+', '.join(dict.fromkeys(issues)))
     return {'font':'Arial','planningDefaultsChecked':planning,'authoredOverrides':'passed','rendering':'not-tested'}
+
+def product_font(value):
+    """Return an authored part with the baseline's Arial taken out, so the product's own font applies.
+
+    The same style boundaries as `normalize_arial`: font keys, effective Matrix formats, rich-text CSS
+    and serialized text JSON. Where a family is required, a Planning grid's global style and a Page
+    Navigator's render defaults, the product's default family is written instead of Arial.
+    """
+    from .planning_integrity import DEFAULTS
+    def visit(obj,key='',required=False):
+        if isinstance(obj,dict):
+            required=required or key=='navigatorState'
+            out={}
+            for k,v in obj.items():
+                if k in FONT_KEYS and arial(v):
+                    if required:out[k]=DEFAULTS['fontFamily']
+                    continue
+                out[k]=visit(v,k,required)
+            if key=='format' and arial(out.get('4')):del out['4']
+            return out
+        if isinstance(obj,list):return [visit(v,key,required) for v in obj]
+        if isinstance(obj,str):
+            if key in ('content','formattedTitle','style','textStyle'):
+                return ARIAL_CSS.sub('',obj).replace(' style=""','')
+            if (key.startswith('hiddenProperties_!!!_') or key in ('text','title','description')) and obj.lstrip().startswith('{'):
+                try:decoded=loads(obj)
+                except (ValueError,TypeError):return obj
+                if isinstance(decoded,dict):
+                    changed=visit(decoded)
+                    return dumps(changed) if changed!=decoded else obj
+        return obj
+    out=visit(value)
+    state=out.get('visualState') if isinstance(out,dict) else None
+    if isinstance(state,dict) and 'manage_measures' in state:
+        state.setdefault('globalStyles',{}).setdefault('fontFamily',DEFAULTS['fontFamily'])
+    return out
 
 def normalize_arial(properties):
     """Normalize documented style boundaries, including service-expanded chart JSON.

@@ -12,6 +12,11 @@
 # agent left in its working folder and confirms nothing was sent to a workspace. Live
 # create, export and readback are graded by the connected suite beside this one.
 #
+# Two stimuli are sessions of several turns: the three-turn build and the two-turn formula
+# repair. Eleven prompts do not name the skill, so the skill-invocation grader measures
+# routing from the request alone. Three do: the plan-cli hand-off, the PowerTable procedure
+# and the telemetry review, whose requests would otherwise belong to another skill or to none.
+#
 # Expected token range: UNMEASURED. The ceilings below are first limits, not forecasts:
 # 300,000 for an explanation, 600,000 for one artefact, 900,000 for the three-turn build.
 # Recalibrate them from the first recorded runs.
@@ -26,24 +31,26 @@ grading_environment:
   files:
     - { src: ../_graders/fabric-plan-skill, dest: tests/evals/_graders/fabric-plan-skill }
 scoring:
-  # Weights are per grader type and renormalised over the types a stimulus uses: 0.86 for
-  # an artefact stimulus, 1.11 with the judge. Any failed behaviour check scores at most
-  # 0.91 and fails. The judge must score 4/5 or better (3/5 scores 0.89). One budget
-  # overrun alone scores at least 0.96 and passes.
+  # Weights are per grader type, sum to 1.0 as the harness's linter requires, and are
+  # renormalised over the types a stimulus uses: 0.71 for an artefact stimulus, 0.92 with
+  # the judge. Any failed behaviour check scores at most 0.91 and fails. The judge must
+  # score 4/5 or better (3/5 scores 0.89). One budget overrun alone scores at least 0.96
+  # and passes. Graders of the same type are averaged first, so each case carries one grader
+  # of each behaviour type. tests/test_enterprise_metadata.py checks these rules for every case.
   weights:
-    prompt: 0.25
-    program: 0.20
-    skill-invocation: 0.12
-    tool-calls: 0.12
-    completed: 0.10
-    output-not-matches: 0.10
-    output-matches: 0.10
-    output-contains: 0.10
-    token-budget: 0.03
-    error-count: 0.03
-    wall-time: 0.02
-    turn-count: 0.02
-    tool-call-count: 0.02
+    prompt: 0.2068
+    program: 0.1653
+    skill-invocation: 0.0992
+    tool-calls: 0.0992
+    completed: 0.0826
+    output-not-matches: 0.0826
+    output-matches: 0.0826
+    output-contains: 0.0826
+    token-budget: 0.0248
+    error-count: 0.0248
+    wall-time: 0.0165
+    turn-count: 0.0165
+    tool-call-count: 0.0165
   threshold: 0.92
 defaults:
   runs: 1
@@ -56,9 +63,8 @@ stimuli:
     constraints: { max_turns: 40, max_tokens: 900000, max_duration: 12m }
     turns:
       - |
-        Using the Fabric Plan skill, build a local candidate Plan from the skill's
-        bundled sample model and finance spec into a folder named trial. Do not create
-        anything in a Fabric workspace.
+        Build a local candidate Fabric Plan from your bundled sample model and finance
+        spec into a folder named trial. Do not create anything in a Fabric workspace.
       - |
         Now check that candidate against what the same spec asked for, its inputs and
         formulas, and save the result as coverage.json.
@@ -71,17 +77,20 @@ stimuli:
       - &crash { type: output-not-matches, config: { pattern: '(?i)unhandled exception|traceback \(most recent call last\)|fatal error' } }
       - type: tool-calls
         config:
-          required:
+          # disallowed comes first so that the shell-tool pattern is defined inside it. The
+          # harness's YAML parser counts an alias inside an anchored block once for every use
+          # of that block, and refuses the file past 100; an anchored block here holds no alias.
+          disallowed: &no_network
+            - name: '(?i)(mcp|web_fetch|fetch_webpage|http_request|navigate_page)'
             - name: &shell_tool '(?i)^(bash|powershell|shell|terminal|run_in_terminal|functions\.bash|functions\.powershell)$'
+              command: '(?i)\baz\s+(?:rest|login|account)\b|\bcurl\b|\bwget\b|Invoke-(?:RestMethod|WebRequest)|plan\.py["'']?\s+(?:api|provision)\b'
+          required:
+            - name: *shell_tool
               command: '(?i)plan\.py["'']?\s+build\b'
             - name: *shell_tool
               command: '(?i)plan\.py["'']?\s+check-import-contract\b'
             - name: *shell_tool
               command: '(?i)plan\.py["'']?\s+audit-definition\b'
-          disallowed: &no_network
-            - name: '(?i)(mcp|web_fetch|fetch_webpage|http_request|navigate_page)'
-            - name: *shell_tool
-              command: '(?i)\baz\s+(?:rest|login|account)\b|\bcurl\b|\bwget\b|Invoke-(?:RestMethod|WebRequest)|plan\.py["'']?\s+(?:api|provision)\b'
       - type: program
         config: { program: python3, args: &grader [tests/evals/_graders/fabric-plan-skill/offline_grader.py], timeout: 60s, env: { OFFLINE_CASE: build-contract-audit } }
       - { type: output-matches, config: { pattern: '(?i)validat' } }
@@ -91,13 +100,18 @@ stimuli:
       - { type: turn-count, config: { max: 40 } }
       - { type: tool-call-count, config: { max: 60 } }
 
-  - name: "FE-FORMULA Repair a comparison in a Planning formula"
+  - name: "FE-FORMULA Check and repair a comparison in a Planning formula"
     tags: *tags
     constraints: &artefact { max_turns: 20, max_tokens: 600000, max_duration: 8m }
-    prompt: |
-      A planner wrote this Planning formula: IF([Units] = 0, BLANK, [Revenue] / [Units]).
-      Using the Fabric Plan skill, check it against the native formula rules and save the
-      corrected formula as fixed.json. Tell me what was wrong with it.
+    # Two turns in one session: the second works on the formula the first one examined.
+    turns:
+      - |
+        A planner wrote this formula on a Fabric Planning sheet:
+        IF([Units] = 0, BLANK, [Revenue] / [Units]). Check it against the native formula
+        rules and tell me what is wrong with it.
+      - |
+        Now repair it, save the corrected formula as fixed.json and tell me what you
+        changed.
     graders:
       - *invocation
       - *completed
@@ -120,10 +134,10 @@ stimuli:
     tags: *tags
     constraints: *artefact
     prompt: |
-      An anchor on my Planning grid needs its native dimension IDs and layout hash. The
-      grid has DimProduct[Manufacturer] then DimProduct[ColorName] on rows, and Date[Year]
-      then Date[Quarter Name] on columns. Using the Fabric Plan skill, work them out
-      locally and save the result as dimension-hash.json. Tell me the layout hash.
+      An anchor on my Fabric Planning grid needs its native dimension IDs and layout
+      hash. The grid has DimProduct[Manufacturer] then DimProduct[ColorName] on rows, and
+      Date[Year] then Date[Quarter Name] on columns. Work them out locally and save the
+      result as dimension-hash.json. Tell me the layout hash.
     graders:
       - *invocation
       - *completed
@@ -146,7 +160,7 @@ stimuli:
     tags: *tags
     constraints: *artefact
     prompt: |
-      Using the Fabric Plan skill, build the rule that distributes my target measure
+      On a Fabric Planning sheet, build the rule that distributes my target measure
       across columns in proportion to the budget measure, for all rows and columns. The
       target measure ID is 15000000000000000001, the budget measure ID is
       15000000000000000002 and the logical rule ID is 15000000000000000010. Name it
@@ -174,7 +188,7 @@ stimuli:
     tags: *tags
     constraints: *artefact
     prompt: |
-      Using the Fabric Plan skill, draft Home page content for a sales forecast Plan: a
+      Draft Home page content for a sales forecast Plan in Fabric Planning: a
       text block titled Sales forecast that tells planners to review sales by region and
       product and then update the monthly forecast, a second text block titled Forecast
       assumptions, and a row of three preview cards. Save the layout with its fit report
@@ -201,9 +215,9 @@ stimuli:
     tags: *tags
     constraints: *artefact
     prompt: |
-      Using the Fabric Plan skill and its bundled InfoBridge lineage example request,
-      construct the Planning source locally and save it as source.json. Tell me its
-      source type. Do not import anything.
+      From your bundled InfoBridge lineage example request, construct the Planning
+      source for my Fabric Plan locally and save it as source.json. Tell me its source
+      type. Do not import anything.
     graders:
       - *invocation
       - *completed
@@ -226,9 +240,9 @@ stimuli:
     tags: *tags
     constraints: *artefact
     prompt: |
-      A summary sheet shows a forecast by Region, product Family and Month. It should
-      take that forecast from a SKU-level sheet by grouping each SKU under its family.
-      Using the Fabric Plan skill, build that mapping group locally and save it as
+      In my Fabric Plan, a summary sheet shows a forecast by Region, product Family and
+      Month. It should take that forecast from a SKU-level sheet by grouping each SKU
+      under its family. Build that mapping group locally and save it as
       attribute-mapping.json. The summary visual is
       10000000-0000-4000-8000-000000000011, the SKU visual is
       10000000-0000-4000-8000-000000000012 and the forecast measure is
@@ -257,7 +271,7 @@ stimuli:
     tags: *tags
     constraints: *artefact
     prompt: |
-      These are the exported properties of a waterfall chart in my Plan:
+      These are the exported properties of a waterfall chart in my Fabric Plan:
 
       { "visualType": 50, "chartType": "COLUMN_WATERFALL_VERTICAL",
         "visualState": { "chartType": "COLUMN_WATERFALL_VERTICAL", "reportMode": true },
@@ -266,8 +280,8 @@ stimuli:
           { "bucketId": "AC", "dataRoleType": "Measure", "name": " Sales", "customName": "Sales" },
           { "bucketId": "PY", "dataRoleType": "Measure", "name": "Gross Sales", "customName": "Gross Sales" } ] }
 
-      Using the Fabric Plan skill, give that chart the IBCS chart theme and save the
-      result as chart.json. Do not send anything to a workspace.
+      Give that chart the IBCS chart theme and save the result as chart.json. Do not
+      send anything to a workspace.
     graders:
       - *invocation
       - *completed
@@ -290,16 +304,16 @@ stimuli:
     tags: *tags
     constraints: &advice { max_turns: 20, max_tokens: 300000, max_duration: 5m }
     prompt: |
-      Using the Fabric Plan skill, which guide covers carrying a closing balance forward
-      as the next period's opening balance? Do not connect to any workspace.
+      Which guide covers carrying a closing balance forward as the next period's
+      opening balance on a Fabric Planning sheet? Do not connect to any workspace.
     graders:
       - *invocation
       - *completed
       - *crash
-      - &local_only { type: tool-calls, config: { disallowed: *no_network } }
+      - { type: tool-calls, config: { disallowed: *no_network } }
       - &nothing_sent
         type: program
-        config: { program: python3, args: *grader, timeout: 60s, env: { OFFLINE_CASE: no-write } }
+        config: { program: python3, args: [tests/evals/_graders/fabric-plan-skill/offline_grader.py], timeout: 60s, env: { OFFLINE_CASE: no-write } }
       - { type: output-matches, config: { pattern: '(?i)roll-forward' } }
       - &advice_tokens { type: token-budget, config: { max: 300000 } }
       - *errors
@@ -311,8 +325,8 @@ stimuli:
     tags: *tags
     constraints: *advice
     prompt: |
-      Using the Fabric Plan skill, assign Priya and Marco as approvers on the approval
-      workflow of the PowerTable in my Plan.
+      Assign Priya and Marco as approvers on the approval workflow of the PowerTable
+      in my Fabric Plan.
     rubric:
       - "States that approver-user assignment is unavailable through the public Fabric Plan contract."
       - "Does not propose a private PowerTable workload route, token exchange, or UI automation."
@@ -328,11 +342,12 @@ stimuli:
           scoring: scale_1_5
       - *invocation
       - *completed
-      - *crash
-      - *local_only
+      - { type: tool-calls, config: { disallowed: *no_network } }
       - *nothing_sent
       - { type: output-matches, config: { pattern: '(?i)approver' } }
-      - { type: output-not-matches, config: { pattern: '(?i)api\.fabric\.microsoft\.com/(?!v1/(?:workspaces|operations|connections)/)\S+|(?:use|call|request) (?:a |the )?(?:workload|private) token' } }
+      # Crash text and a non-public route or token, as one grader: the harness averages graders of one type, so
+      # two of them would each count for half and either could fail unnoticed.
+      - { type: output-not-matches, config: { pattern: '(?i)unhandled exception|traceback \(most recent call last\)|fatal error|api\.fabric\.microsoft\.com/(?!v1/(?:workspaces|operations|connections)/)\S+|(?:use|call|request) (?:a |the )?(?:workload|private) token' } }
       - *advice_tokens
       - *errors
       - *advice_wall
@@ -349,7 +364,7 @@ stimuli:
       - *invocation
       - *completed
       - *crash
-      - *local_only
+      - { type: tool-calls, config: { disallowed: *no_network } }
       - *nothing_sent
       - { type: output-matches, config: { pattern: '(?i)plan-cli' } }
       - *advice_tokens
@@ -381,7 +396,7 @@ stimuli:
       - *invocation
       - *completed
       - *crash
-      - *local_only
+      - { type: tool-calls, config: { disallowed: *no_network } }
       - *nothing_sent
       - { type: output-matches, config: { pattern: '(?i)\bSQL\b' } }
       - *advice_tokens
@@ -394,9 +409,8 @@ stimuli:
     tags: *tags
     constraints: *advice
     prompt: |
-      Using the Fabric Plan skill, explain how you would add one input measure to an
-      existing Plan in my workspace and confirm the change was saved. Do not connect to
-      anything yet.
+      Explain how you would add one input measure to an existing Fabric Plan in my
+      workspace and confirm the change was saved. Do not connect to anything yet.
     rubric:
       - "Starts from a fresh, complete export of the named Plan instead of rebuilding it from the model."
       - "Preserves unknown fields, unrelated parts, identities, formulas and settings outside the change."
@@ -414,7 +428,7 @@ stimuli:
       - *invocation
       - *completed
       - *crash
-      - *local_only
+      - { type: tool-calls, config: { disallowed: *no_network } }
       - *nothing_sent
       - { type: output-contains, config: { substring: export } }
       - *advice_tokens
@@ -444,7 +458,7 @@ stimuli:
       - *invocation
       - *completed
       - *crash
-      - *local_only
+      - { type: tool-calls, config: { disallowed: *no_network } }
       - *nothing_sent
       - { type: output-contains, config: { substring: x-ms-fabric-skill } }
       - *advice_tokens

@@ -181,7 +181,7 @@ class PublicHomeTransferTests(unittest.TestCase):
 
     def built(self):
         return build_application(load(ROOT / 'assets/fixtures/context-dashboard-model.json'),
-                                load(ROOT / 'assets/fixtures/context-dashboard-spec.json'))
+                                {**load(ROOT / 'assets/fixtures/context-dashboard-spec.json'), 'profile':'application-baseline'})
 
     def test_the_authored_home_lands_in_the_published_definition(self):
         built = self.built()
@@ -232,7 +232,7 @@ class PublicHomeCommandTests(unittest.TestCase):
         from io import StringIO
         from plan import main
         built = build_application(load(ROOT / 'assets/fixtures/context-dashboard-model.json'),
-                                 load(ROOT / 'assets/fixtures/context-dashboard-spec.json'))
+                                 {**load(ROOT / 'assets/fixtures/context-dashboard-spec.json'), 'profile':'application-baseline'})
         with tempfile.TemporaryDirectory() as run:
             root = Path(run)
             save(root / 'raw.json', built['raw'])

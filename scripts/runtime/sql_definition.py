@@ -71,15 +71,16 @@ def _number(value,label):
     raise ValueError('Catalog number required: '+label)
 
 def catalog_table(rows,unique_rows,*,schema,table):
-    """Physical table metadata from SQL catalog query results.
+    """Physical table metadata from sqldb-cli catalog results.
 
     ``rows`` are the result of ``surfaces.PHYSICAL_METADATA_SQL`` and
     ``unique_rows`` the result of ``surfaces.UNIQUE_METADATA_SQL`` for the same
     table (an empty list means the query ran and found no unique index). Both
-    are read-only catalog queries; nothing here connects to the database.
+    are read-only catalog queries run through the external sqldb-cli companion;
+    nothing here connects to the database.
     """
-    if not isinstance(rows,list) or not rows:raise ValueError('Catalog rows required; run PHYSICAL_METADATA_SQL in your SQL client')
-    if not isinstance(unique_rows,list):raise ValueError('Unique-index rows required; run UNIQUE_METADATA_SQL (empty list if none)')
+    if not isinstance(rows,list) or not rows:raise ValueError('Catalog rows required; run PHYSICAL_METADATA_SQL through sqldb-cli')
+    if not isinstance(unique_rows,list):raise ValueError('Unique-index rows required; run UNIQUE_METADATA_SQL through sqldb-cli (empty list if none)')
     for row in rows:
         if not isinstance(row,dict) or row.get('schema_name')!=schema or row.get('table_name')!=table:
             raise ValueError('Catalog row belongs to a different table')

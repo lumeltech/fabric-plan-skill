@@ -11,7 +11,7 @@ Start with one cell in the report you want to build. Which row members and colum
 | “Our partner uses its own item codes. Merchandising maintains the conversion sheet.” | **Mapping** uses the source key to find a row on the mapping sheet and returns the destination member from that row. |
 | “Every channel should use the full price we set for this product.” | **Repeat** supplies the same value to each eligible member of the extra destination dimension. |
 
-For a single source measure, add it from **From Sheets** to the receiving visual's **Values** and open **Map Dimensions**. When several Planning measures feed a single reported value, select the contributing measures in a reusable blend, add the blend to **Values** and configure the dimensions for each source. Keep quantities, rates and monetary amounts in distinct values when building calculations. The cases below use illustrative inputs and expected results. The worked examples and the scope of the available constructors are in the Blend dimension mapping guide.
+For a single source measure, add it from **From Sheets** to the receiving visual's **Values** and open **Map Dimensions**. When several Planning measures feed a single reported value, select the contributing measures in a reusable blend, add the blend to **Values** and configure the dimensions for each source. Keep quantities, rates and monetary amounts in distinct values when building calculations. The cases below use illustrative inputs and expected results. The worked examples and the scope of the available constructors are in the Blend dimension mapping guide and the blend definition construction guide.
 
 ## Retail demand planning — combine channel forecasts and price the demand
 

@@ -194,7 +194,7 @@ class WorkflowRegressionTests(unittest.TestCase):
 
     def inputs(self, home=None):
         model = load(ROOT / 'assets/fixtures/model.json')
-        spec = {'name': 'Synthetic Capacity', 'requiredCapabilities': [
+        spec = {'profile': 'application-baseline', 'name': 'Synthetic Capacity', 'requiredCapabilities': [
             'planning.numeric', 'planning.native-measure', 'planning.conditional-edit-policy'],
             'sheets': [{'name': 'Capacity', 'rows': ['Employee[Employee]'], 'columns': ['Period[Month]'],
                 'measures': [
@@ -213,6 +213,50 @@ class WorkflowRegressionTests(unittest.TestCase):
             return Client(base, env, allowed, journal, server.public, sleep=lambda seconds: None)
         with patch('runtime.workflow.Client', client):
             return provision(config, model, spec, directory)
+
+    def run_without_profile(self, server, directory):
+        config, model, spec = self.inputs()
+        del spec['profile']
+        def client(base, env, allowed=None, journal=None):
+            return Client(base, env, allowed, journal, server.public, sleep=lambda seconds: None)
+        with patch('runtime.workflow.Client', client):
+            return provision(config, model, spec, directory)
+
+    def test_provision_without_the_profile_creates_only_what_was_declared(self):
+        server = WorkflowServer()
+        result = self.run_without_profile(server, self.directory / 'declared')
+        flags = {s['sheetType']: s['isHidden'] for s in server.raw['definition.json']['sheets']}
+        self.assertEqual(flags, {'PLANNING': False})
+        self.assertNotIn('homeLayout', server.raw['planProperties.json']['properties'])
+        self.assertNotIn('almHomeLayout', server.raw['planProperties.json']['properties'])
+        self.assertEqual((server.creates, server.updates, server.reads), (1, 0, 1))
+        # Nothing in the receipt claims the baseline: only the import contract was checked.
+        self.assertEqual(result['mandatoryDefaults']['mandatoryDefaults'], 'not-requested')
+        self.assertEqual(result['mandatoryDefaults']['importContract']['status'], 'passed')
+        self.assertEqual(result['dashboards'], [])
+        self.assertEqual((result['home']['content'], result['home']['persistence'], result['home']['show']),
+                         ('not-authored', 'not-authored', None))
+        # The saved definition is still read back and compared with what was authored.
+        self.assertEqual(result['savedDefinition']['status'], 'passed-authored-definition')
+        self.assertEqual(result['phaseErrors'], [])
+        self.assertTrue(result['originalScopeComplete'])
+
+    def test_an_unreadable_saved_definition_without_a_home_is_a_definition_readback_error(self):
+        server = WorkflowServer(fail_read=True)
+        result = self.run_without_profile(server, self.directory / 'declared-read-fails')
+        self.assertEqual(result['home']['persistence'], 'read-failed')
+        self.assertEqual([(error['phase'], error['status']) for error in result['phaseErrors']],
+                         [('definition-readback', 'unverified')])
+        self.assertEqual(result['savedDefinition']['status'], 'not-checked')
+        self.assertFalse(result['originalScopeComplete'])
+        self.assertEqual((result['planId'], server.creates), ('synthetic-plan', 1))
+
+    def test_the_baseline_still_needs_every_dashboard_delivered(self):
+        config, model, spec = self.inputs()
+        authored = build_application(model, spec)
+        authored['dashboardIdentities'] = []
+        with self.assertRaisesRegex(ValueError, 'every Intelligence dashboard'):
+            publish_application(config, authored, self.directory / 'baseline-no-dashboards')
 
     def test_publish_refuses_empty_infobridge_before_any_request(self):
         from runtime.bridge import portable

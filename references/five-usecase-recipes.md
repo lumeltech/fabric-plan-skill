@@ -21,8 +21,8 @@ Read the adaptive business authoring guide before choosing features. The five
 cases are worked examples: interpret business meaning, compose patterns and record
 parameters and dependencies with `plan-intent`. `usecase --recipe` accepts
 supported adaptations. Literal search does not choose the business design, and no
-example rate, date, currency or grain is a default. The mandatory baseline in the
-application defaults guide applies to every case. For external Context and storage
+example rate, date, currency or grain is a default. Every case carries the
+application-baseline profile, so the application defaults guide applies to each. For external Context and storage
 grain, read the storage context guide; for artifacts whose metadata is stored in
 OneLake, read the onelake linked values guide.
 

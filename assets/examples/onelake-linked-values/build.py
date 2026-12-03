@@ -23,7 +23,7 @@ def build(destination):
     proof=query_contract(query,[{'rows':['Region[Region]'],'columns':['Period[Month]'],'context':[]}],{})
     fields=numeric_output_fields(query,storage_context=proof);field=fields[0]
     model=load(ROOT/'assets/fixtures/model.json')
-    spec={'name':'Synthetic OneLake linked application '+uuid.uuid4().hex[:8],'queryFields':fields,
+    spec={'profile':'application-baseline','name':'Synthetic OneLake linked application '+uuid.uuid4().hex[:8],'queryFields':fields,
         'sheets':[
             {'name':'Source Plan','rows':['Region[Region]'],'columns':['Period[Month]'],
              'measures':[{'key':'input','kind':'DataInput','label':'Plan Input','default_value':{'Static':100},'min_value':{'Static':0}}]},

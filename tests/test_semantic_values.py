@@ -33,7 +33,7 @@ def model_spec():
 class SemanticValueTests(unittest.TestCase):
     def test_complete_application_with_no_explicit_dax_measures(self):
         model,spec=model_spec();model['fields']=[f for f in model['fields'] if f['columnType']!='Measure']
-        result=build_application(model,spec)
+        result=build_application(model,{**spec,'profile':'application-baseline'})
         self.assertEqual(result['defaultsCheck']['planningOwners'],1)
         self.assertEqual(result['defaultsCheck']['dashboardsWithPageNavigator'],1)
         found=0

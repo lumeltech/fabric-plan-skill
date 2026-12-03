@@ -573,6 +573,42 @@
         "runtime.chart_filters.audit_chart_filters"
       ]
     },
+    "consumer-audit": {
+      "phase": "local",
+      "description": "Check every InfoBridge assignment of a visual, and its ordinary filters, against the current query output catalog.",
+      "inputs": "One visual's properties and the current queries keyed by native query ID.",
+      "command": "python scripts/plan.py construct-native consumer-audit --input consumer-audit.request.json --out consumer-audit.json",
+      "symbols": [
+        "runtime.consumer_bindings.audit_visual_consumers"
+      ]
+    },
+    "import-bindings": {
+      "phase": "local",
+      "description": "Repair only the external assignment identities an import remapped, using this deployment's intended properties.",
+      "inputs": "The exported properties, this deployment's intended properties and the current queries keyed by native query ID.",
+      "command": "python scripts/plan.py construct-native import-bindings --input import-bindings.request.json --out import-bindings.json",
+      "symbols": [
+        "runtime.consumer_bindings.restore_import_bindings"
+      ]
+    },
+    "arial-fonts": {
+      "phase": "local",
+      "description": "Normalize the fonts in one visual's properties to Arial at the documented style boundaries.",
+      "inputs": "The properties of one visual from a fresh export.",
+      "command": "python scripts/plan.py construct-native arial-fonts --input fonts.request.json --out properties.json",
+      "symbols": [
+        "runtime.application_typography.normalize_arial"
+      ]
+    },
+    "sql-table": {
+      "phase": "local",
+      "description": "Parse the ordinary column syntax of a CREATE TABLE script into physical table metadata.",
+      "inputs": "The CREATE TABLE script with its schema and table name.",
+      "command": "python scripts/plan.py construct-native sql-table --input sql-table.request.json --out table.json",
+      "symbols": [
+        "runtime.sql_definition.physical_table"
+      ]
+    },
     "chart-styling": {
       "phase": "local",
       "description": "Give a chart switch-free data-label formatting through the chart store slice the Data Label panel writes, which is keyed by measure field name and is stripped of theme-owned fields on a theme change.",
@@ -624,7 +660,7 @@
     },
     "check-application-defaults": {
       "phase": "local",
-      "description": "Require Arial, enabled native Home content/navigation, rich headers, role colors and Intelligence coverage for every Planning owner.",
+      "description": "Check a definition against the application-baseline profile: Arial, enabled native Home content/navigation, rich headers, role colors and Intelligence coverage for every Planning owner.",
       "inputs": "Current decoded Plan definition and the locally constructed Home layout (items/rows).",
       "command": "python scripts/plan.py check-application-defaults --input decoded.json --home home.json --out defaults-check.json",
       "symbols": [
@@ -1727,7 +1763,7 @@
         },
         {
           "file": "dimension-hashing.md",
-          "title": "Native seed-zero XXH3 dimension IDs and the ordered full-pivot layout hash.",
+          "title": "Native dimension IDs and the ordered full-pivot layout hash.",
           "command": "python scripts/plan.py reference dimension-hashing.md"
         }
       ],
@@ -2055,7 +2091,7 @@
     },
     {
       "id": "APPLICATION-DEFAULTS",
-      "name": "This skill's Arial, Home, Intelligence and Page Navigator authoring baseline",
+      "name": "This skill's optional Arial, Home, Intelligence and Page Navigator authoring baseline",
       "guides": [
         {
           "file": "application-defaults.md"
@@ -2220,7 +2256,9 @@
       "operations": [
         "filters",
         "intelligence",
-        "planning-display-defaults"
+        "planning-display-defaults",
+        "consumer-audit",
+        "import-bindings"
       ],
       "aliases": [
         "visual filter",
@@ -2810,7 +2848,8 @@
       "operations": [
         "table-column",
         "powertable",
-        "table-config-repair"
+        "table-config-repair",
+        "sql-table"
       ],
       "aliases": [
         "PowerTable lookup",
@@ -2871,7 +2910,9 @@
           "file": "native-typography.md"
         }
       ],
-      "operations": [],
+      "operations": [
+        "arial-fonts"
+      ],
       "aliases": [
         "Arial",
         "font defaults"
@@ -3009,6 +3050,12 @@
         },
         {
           "file": "blend-dimension-mapping.md"
+        },
+        {
+          "file": "blend-definition-construction.md"
+        },
+        {
+          "file": "blend-snapshot.md"
         },
         {
           "file": "blend-use-cases.md"

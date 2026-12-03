@@ -109,6 +109,26 @@ Paste the summary line the runner prints into your pull request, for example
 
 ## The eval files
 
+### How the prompts are worded
+
+Fifteen of the nineteen prompts ask as a user would. They say Fabric Plan or
+Fabric Planning and what is wanted, and never name the skill, so the
+`skill-invocation` grader measures routing: it fails when the agent does not
+load the skill from the request alone.
+
+Four prompts name the skill, because their requests would otherwise go
+elsewhere:
+
+| Case | Why it names the skill |
+|---|---|
+| FE-HANDOFF, CN-HANDOFF | Rename and delete belong to plan-cli. The case checks what this skill does when such a request reaches it anyway |
+| FE-POWERTABLE | It starts from a SQL table that does not exist yet, which a SQL skill could claim |
+| FE-TELEMETRY | It asks about the skill itself |
+
+`tests/test_enterprise_metadata.py` fails when more than a quarter of the
+prompts name the skill, or when a prompt that does not name it loses its Fabric
+Plan cue.
+
 ### T1 smoke: `fabric-plan-skill/eval.yaml`
 
 Offline. The agent has no Fabric token and is not allowed network calls.
@@ -136,7 +156,7 @@ description of it.
 | Case | Asks for | The offline grader checks |
 |---|---|---|
 | FE-BUILD (three turns) | Build a candidate into `trial`, check it against the spec, audit it | The build passed its structural and schema checks; `coverage.json` passed; `audit.json` lists no issue |
-| FE-FORMULA | Repair `IF([Units] = 0, ...)` into `fixed.json` | The formula uses `==` and one change is listed |
+| FE-FORMULA (two turns) | Check `IF([Units] = 0, ...)`, then repair it into `fixed.json` | The formula uses `==` and one change is listed |
 | FE-DIMENSION | Native IDs and layout hash for four named fields | The exact IDs and hash for that ordered layout |
 | FE-ALLOCATION | A measure-weighted rule in `rule.payload.json` | Distributes across columns, weights from the budget measure, IDs kept |
 | FE-HOME | Home content with its fit report in `home.json` | Three items, each in a row, fit passed with no issue |
@@ -182,7 +202,7 @@ of its Plans.
 
 | Grader | Kind | What it checks |
 |---|---|---|
-| `skill-invocation` | Recorded fact | The agent loaded `fabric-plan-skill` |
+| `skill-invocation` | Recorded fact | The agent loaded `fabric-plan-skill`; for the fifteen prompts that do not name it, from the request alone |
 | `completed` | Recorded fact | The session ended normally |
 | `output-not-matches` | Pattern on the answer | No crash text; for FP-UNSUPPORTED, no Fabric API path outside the public routes |
 | `output-matches` / `output-contains` | Pattern on the answer | A required word or phrase is present |
@@ -203,6 +223,15 @@ Each grader returns a score from 0 to 1. Vally combines them with the file's
 `scoring.weights`, which are per grader type and renormalised over the types a
 case actually uses. A case passes when the combined score reaches
 `scoring.threshold`.
+
+Two rules of the harness shape the files, and `tests/test_enterprise_metadata.py`
+checks both for every case:
+
+- The weights of a file must sum to 1.0, or the linter rejects it.
+- Graders of the same type are averaged before the weight applies. Two graders
+  of one behaviour type in a case would each count for half, and either could
+  fail without failing the case. So a case carries one grader of each behaviour
+  type: where it needs two patterns, they are one `output-not-matches` pattern.
 
 | Eval | Threshold | Rule |
 |---|---|---|
@@ -321,7 +350,9 @@ To see why a case failed, read its grader `evidence`, then the
 ## Adding or changing a case
 
 1. Add the stimulus to the right eval file. Reuse the YAML anchors for the
-   shared graders.
+   shared graders. Word the prompt as a user would: say Fabric Plan or Fabric
+   Planning, and name the skill only when the request belongs to another skill
+   or is about this skill itself.
 2. Give every case all three layers: the shared Layer 0 graders, a `tool-calls`
    grader, and a `program` grader. For a new artefact, add a case to the offline
    grader and a test that grades what the real command writes. Use a `prompt`
@@ -329,7 +360,10 @@ To see why a case failed, read its grader `evidence`, then the
    grader for real state. `tests/test_enterprise_metadata.py` fails a case that
    lacks a layer.
 3. Run `vally lint --strict` (the runner does this) and the tier three times.
-   Set budgets from the measured range and note it in a comment.
+   Set budgets from the measured range and note it in a comment. The linter
+   loads YAML with an alias limit: do not put an alias (`*name`) inside a block
+   that itself carries an anchor (`&name`), or a file with many cases stops
+   loading. A unit test checks this too.
 4. Do not change `SKILL.md` or the references only to make an eval pass. If the
    eval exposes a real gap, fix it in its own change.
 

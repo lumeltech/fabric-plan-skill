@@ -92,7 +92,7 @@
       "id": "sql-schema-definition-discovery",
       "status": "library-only",
       "request": "Read the physical column metadata of a Fabric SQL database for PowerTable maintenance as one command.",
-      "use": "runtime.sql_definition.read_sql_project performs the public SQL database definition read. powertable-table consumes the physical metadata you supply, and runtime.sql_definition.physical_table and runtime.sql_definition.catalog_table parse it.",
+      "use": "runtime.sql_definition.read_sql_project performs the public SQL database definition read, but no command runs it. python scripts/plan.py construct-native sql-table parses a CREATE TABLE script you supply (runtime.sql_definition.physical_table), runtime.sql_definition.catalog_table parses catalog rows, and powertable-table consumes the result.",
       "docs": [
         "references/sql-definition-discovery.md"
       ]

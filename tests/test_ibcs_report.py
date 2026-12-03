@@ -147,7 +147,7 @@ class Dashboard(unittest.TestCase):
         return sheet, {v['visualType']: v for v in sheet['workloadItemEntityVisuals']}
 
     def test_matrix_replaces_the_embed_and_the_owner_page_stays_visible(self):
-        result = self.build({'table': table()})
+        result = self.build({'table': table()}, profile='application-baseline')
         sheet, by_type = self.visuals(result)
         self.assertIn('INFORIVER', by_type)
         self.assertNotIn('PLANNING', by_type)

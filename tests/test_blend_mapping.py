@@ -556,7 +556,7 @@ class BlendMappingTests(unittest.TestCase):
                                   source_match=[{"mappingColumn": "DimProduct[ProductID]",
                                                  "sourceDimensionIds": ["DimProduct[ProductID]"]}]),
             "attribute-mapping": dict(shared, measure_id="704", attribute_dimension=dims[1],
-                                      attribute_table="Clinic", attribute_column=dims[1]),
+                                      attribute_table="Clinic", attribute_column="Clinic[ServiceLine]"),
         }
         advertised = {command.split()[3]: command for action in catalog()["actions"].values()
                       if (command := action["command"] or "").startswith("python scripts/plan.py construct-native ")}
@@ -683,7 +683,7 @@ class BlendMappingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Colliding filter columnName"):
             forward_filters(chart, selection(colliding_model, "Category Master[Description]", values=["Juices"]))
 
-        built = build_application(model, load(root / "assets/fixtures/finance-spec.json"))
+        built = build_application(model, {**load(root / "assets/fixtures/finance-spec.json"), "profile": "application-baseline"})
         raw = deepcopy(built["raw"])
         owner = built["identities"][0]
         owner_prefix = f"sheets/{owner['sheetId']}/visuals/{owner['visualId']}/"

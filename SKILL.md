@@ -35,6 +35,7 @@ Token contract for this skill: a live command reads its token from the environme
 
 ### AVOID
 - Do not deploy synthetic fixtures, invent unresolved inputs, or substitute private workload routes, token exchanges or UI automation.
+- Do not add `"profile": "application-baseline"` to a spec unless the user asks for this package's house baseline.
 - Do not package maintainer logs, credentials, task output or the whole working folder.
 - Saved definitions or loaded grids do not prove cache readiness, stored values or rendered layout.
 
@@ -50,7 +51,7 @@ Every mode here is definition authoring; choose the row before building.
 
 | Mode | Request | Rule |
 |---|---|---|
-| New Plan | Build a Plan from current model metadata and the business spec | Home is publicly visible: the authored Everyone Home layout travels in the definition the public create publishes and the create flow reads it back from the saved definition. Role-specific Home content can be prepared locally but never published. This package's own completeness baseline applies, with no switch to decline it. |
+| New Plan | Build a Plan from current model metadata and the business spec | Builds what the spec declares. An authored Home is publicly visible: its Everyone layout travels in the definition the public create publishes and the create flow reads it back from the saved definition. Role-specific Home content can be prepared locally but never published. This package's house baseline (Arial, a visible Home, a dashboard and Page Navigator per Planning sheet) applies only when the spec carries `"profile": "application-baseline"`. |
 | Extension or repair | Change a saved Plan | Patch a fresh, complete export of the named Plan rather than rebuilding it from the model, and preserve everything outside the requested change and its dependencies. Stop when required retention cannot be verified. |
 | Inspection or design | Review or propose without writing | Do not mutate the workspace, and distinguish a proposed change from a saved or verified one. A request only to inspect or summarize a saved Plan belongs to plan-cli. |
 
@@ -73,6 +74,7 @@ A built and validated candidate is not a completed create or update. A writing m
 5. Compare saved exports with intended changes using saved identities and decimal-string IDs. New publication reuses its Home export for fields, schemas and geometry; inspect saved-verification.json before exporting again.
 6. After a failed write, read back current state before retrying; do not assume rollback. Report built, validated, persisted and verified outcomes separately.
 
+
 ## Packaging and publication boundary
 
 Distribute only tracked, reviewed instructions, runtime, schemas, references, reusable examples, fixtures, tools and licences — never the working folder, task briefs, model exports, credentials or generated output. To publish a Plan, send only its validated public definition and required report resources, not this skill.
@@ -87,7 +89,7 @@ Choose a reference directly; the list is a menu, not a reading sequence.
 | API access, error codes and operation recovery | [REST operations](references/plan-rest-api.md) |
 | Add or check definition parts (writeback, inserted-row, scenario, row-template, approval, cube) | [Definition part layout](references/definition-part-layout.md), [part contracts](references/definition-part-contracts.md) |
 | Route a business request to a worked recipe | [Business authoring](references/adaptive-business-authoring.md), [five use-case recipes](references/five-usecase-recipes.md) |
-| Apply this skill's authoring baseline | [Application defaults](references/application-defaults.md), [Home layout fit](references/home-layout-fit.md), [report defaults](references/report-presentation-defaults.md), [native typography](references/native-typography.md) |
+| Apply this skill's optional house baseline | [Application defaults](references/application-defaults.md), [Home layout fit](references/home-layout-fit.md), [report defaults](references/report-presentation-defaults.md), [native typography](references/native-typography.md) |
 | Keep a definition sound and repair consumers | [Planning integrity](references/planning-integrity.md), [consumer repair](references/consumer-repair.md), [filter context](references/context-intelligence.md), [workspace acceptance and layout](references/intelligence-workspace-acceptance.md) |
 | Configure measures and embedded dashboards | [Planning measures](references/planning-measures.md), [presentation](references/planning-presentation.md) |
 | Build trees or cover dashboard visual types | [Visual type coverage](references/intelligence-visual-types.md) |
@@ -95,8 +97,8 @@ Choose a reference directly; the list is a menu, not a reading sequence.
 | Reuse a saved view as a reference definition | [Saved view reference](references/saved-view-reference.md) |
 | Plan over time | [Forecast](references/forecast-authoring.md), [roll-forward balances (short default)](references/roll-forward-authoring.md), [formula equality](references/formula-equality.md). Full cases: [formula principles](references/roll-forward-formula-patterns.md), [worked cases](references/roll-forward-worked-cases.md). |
 | Author a date-aware measure (prior period, moving window, range, eligibility gate) | [Planning date formulas](references/planning-date-formulas.md). Worked prompts: [period lookups and offsets](references/planning-date-period-lookups.md), [moving windows and ranges](references/planning-date-moving-windows.md), [period keys and conditions](references/planning-date-period-keys.md). |
-| Roll up forecasts across sheets | [Blend dimension mapping](references/blend-dimension-mapping.md), [blend use cases](references/blend-use-cases.md), [connected planning examples](references/connected-planning-examples.md), [attribute formulas](references/attribute-formulas.md) |
-| Connect or author PowerTable data | [PowerTable modes](references/powertable.md), [lookup source metadata](references/powertable-lookup-source-metadata.md), [SQL definition discovery](references/sql-definition-discovery.md), [deferred connections](references/maintenance-deferred-connection.md) |
+| Roll up forecasts across sheets | [Blend dimension mapping](references/blend-dimension-mapping.md), [blend definition construction](references/blend-definition-construction.md), [blend snapshots](references/blend-snapshot.md), [blend use cases](references/blend-use-cases.md), [connected planning examples](references/connected-planning-examples.md), [attribute formulas](references/attribute-formulas.md) |
+| Connect or author PowerTable data | [PowerTable modes](references/powertable.md), [lookup source metadata](references/powertable-lookup-source-metadata.md), [SQL definition discovery](references/sql-definition-discovery.md), [deferred connections](references/maintenance-deferred-connection.md), approved `sqldb-cli` catalog resolution for existing-table adoption |
 | Connect other sources | [InfoBridge](references/infobridge-construction.md), [planning-source identity](references/infobridge-planning-identity.md), [connected construction](references/connected-construction.md), [PowerTable columns, auditing and delivery](references/connected-powertable-auditing-delivery.md) |
 | Read OneLake values and query consumers | [Linked values](references/onelake-linked-values.md), [query consumers](references/onelake-query-consumers.md) |
 | Design input and allocations | [Editability](references/input-editability.md), [numeric constraints](references/numeric-input-constraints.md), [anchor measures](references/anchor-measures.md), [anchor business cases](references/anchor-business-cases.md), [measure-weighted distribution](references/measure-weighted-distribution.md) |

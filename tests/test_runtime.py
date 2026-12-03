@@ -132,7 +132,7 @@ class ConstructionTests(unittest.TestCase):
         with self.assertRaises(ValueError):validate_plan(b['raw'])
     def test_reviewed_native_extensions_are_distinguished_from_schema_conflicts(self):
         from runtime.planning_presentation import build_application
-        report=schema_report(build_application(model(),finance())['raw'])
+        report=schema_report(build_application(model(),{**finance(),'profile':'application-baseline'})['raw'])
         extensions=[x for x in report if x['status']=='passed-native-extension']
         self.assertFalse([x for x in report if x['status']=='schema-conflict'])
         self.assertEqual(len([x for x in extensions if x['path'].endswith('dataInput.json')]),4)

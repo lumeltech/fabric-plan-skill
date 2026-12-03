@@ -234,8 +234,9 @@ def compose(case, construction):
     }
     validate_plan(raw)
     require_public_schema_acceptance(raw)
-    from .application_defaults import check_application_defaults
-    check_application_defaults(raw, out.get("home"))
+    from .application_defaults import baseline_requested, check_application_defaults
+    if baseline_requested(out.get("buildRequest") or {}):
+        check_application_defaults(raw, out.get("home"))
     return out
 
 

@@ -3,18 +3,19 @@
 Choose the source state before planning. `fabric-plan-skill` owns the PowerTable
 definition (`source.json`, `columnConfigs.json`, `sourceSettings.json`,
 `properties.json`, `forms.json`, `automations.json`) and the Fabric Plan
-lifecycle. SQL catalog inspection, DDL, DML and read-only T-SQL run outside this
-skill, in a SQL client connected to the Fabric SQL database (for example `sqlcmd` or the Fabric SQL query editor). This skill supplies the catalog queries and reads their results.
+lifecycle. The external `sqldb-cli` skill, a sibling in the shared Fabric
+skills repository, owns SQL catalog inspection, DDL, DML and read-only T-SQL.
+This skill supplies the catalog queries and reads their results.
 A Plan-definition request alone never authorizes a database write.
 
 | UI creation mode | Route in this skill | `creation_mode` |
 |---|---|---|
-| Import existing table | Read the catalog with your SQL client, then `powertable-table` | 2 |
-| Create from scratch | Approved DDL through your SQL client, re-read the catalog, then `powertable-table` | 1 |
-| Import from file (CSV/XLSX) | No public route. Prepare SQL tables explicitly through approved DDL/DML in your SQL client, then use the from-scratch Plan route and label the result accordingly. | 1 |
-| Create from template | No workload route. Design and create the template's tables explicitly through approved DDL in your SQL client, then use the from-scratch Plan route. | 1 |
+| Import existing table | Read the catalog with `sqldb-cli`, then `powertable-table` | 2 |
+| Create from scratch | Approved DDL through `sqldb-cli`, re-read the catalog, then `powertable-table` | 1 |
+| Import from file (CSV/XLSX) | No public route. Prepare SQL tables explicitly through approved `sqldb-cli` DDL/DML, then use the from-scratch Plan route and label the result accordingly. | 1 |
+| Create from template | No workload route. Design and create the template's tables explicitly through approved `sqldb-cli` DDL, then use the from-scratch Plan route. | 1 |
 | Import from semantic model | No public live-sync route. A separately approved snapshot-to-SQL flow may create a from-scratch table, but must not claim native semantic-model synchronization. | 1 |
-| Existing-sheet analysis | Decode the Plan definition, confirm database/schema/table and column mappings, then query read-only with your SQL client | n/a |
+| Existing-sheet analysis | Decode the Plan definition, confirm database/schema/table and column mappings, then query read-only with `sqldb-cli` | n/a |
 
 Tables built through the file, template or snapshot routes record
 `creation_mode` 1 because the table is created by DDL. The product's 3/4/5 origins
@@ -74,13 +75,13 @@ datetime column to hide the time; `datetime` is never valid on a `date` column.
    explicit schema. List user schemas; `dbo` is the default but needs
    confirmation.
 2. Run `surfaces.PHYSICAL_METADATA_SQL` and `surfaces.UNIQUE_METADATA_SQL` with
-   `@schema`/`@table` in your SQL client. Both are read-only. An empty unique
+   `@schema`/`@table` through `sqldb-cli`. Both are read-only. An empty unique
    result is valid; a missing one is not.
 3. For from scratch, file, template or snapshot, first preview the complete
    table layout and obtain explicit DDL approval. Model at most five tables with
    stable primary keys and required foreign keys. Use a date-only `DATE` for
    dates and `DATETIME2(0)` for date and time. Execute the approved
-   transactional DDL in your SQL client and roll back on failure. Load rows only
+   transactional DDL with `sqldb-cli` and roll back on failure. Load rows only
    with separate approval (synthetic rows: 1-100 per table). Then run step 2 on
    the committed table: DDL success is not proof of the schema.
 4. Write the request and construct the candidate on a fresh export:

@@ -127,7 +127,7 @@ class NavigatorDefaultsTests(unittest.TestCase):
         from runtime.application_defaults import check_application_defaults
         from runtime.planning_presentation import build_application
         root = Path(__file__).resolve().parents[1]
-        built = build_application(load(root/'assets/fixtures/model.json'), load(root/'assets/fixtures/finance-spec.json'))
+        built = build_application(load(root/'assets/fixtures/model.json'), {**load(root/'assets/fixtures/finance-spec.json'), 'profile':'application-baseline'})
         name = next(k for k,v in built['raw'].items() if 'navigatorState' in v.get('properties',{}).get('visualState',{}))
         result = check_application_defaults(built['raw'], built['home'])
         self.assertEqual(result['navigatorDefaultsChecked'], len(built['dashboardIdentities']))

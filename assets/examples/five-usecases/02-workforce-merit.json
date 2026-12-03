@@ -3,6 +3,7 @@
   "title": "Workforce Merit Planning",
   "prompt": "Build a 2026 merit-planning workspace by department and employee. Let managers enter monthly salary increases from 0% to 15%, starting at zero. Use the model's base salary and exchange rate to show proposed salary and incremental cost in USD, with a department view of the cost impact. Keep bonuses and benefits outside this plan.",
   "spec": {
+    "profile": "application-baseline",
     "name": "Workforce Merit Planning",
     "sheets": [
       {

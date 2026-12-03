@@ -1,30 +1,35 @@
 # Application authoring defaults
 
-The business navigation contract exposes Home,
-Intelligence dashboards with embedded Planning workbenches, and PowerTables.
-Underlying Planning sheets are hidden. Initial InfoBridge refresh is optional;
-validate wiring and report untested materialization separately.
+A build writes what its spec declares. This package's **application baseline is an
+opt-in profile, not a Fabric requirement**: a spec that carries
+`"profile": "application-baseline"` also gets Arial on all authored text, a visible
+native Home, an Intelligence dashboard for every Planning sheet and a visible native
+Page Navigator on every dashboard. Fabric accepts a Plan without them. Set the
+profile only when the user asks for this baseline; the five business recipes carry
+it. Any other `profile` value is refused.
 
-Arial, enabled native Home, Intelligence coverage for every Planning sheet,
-and a visible native Page Navigator on every Intelligence dashboard are
-**this skill's authoring baseline, not a Fabric requirement**. Fabric accepts a
-Plan without them. Screenshots, reference JSON, a two-sheet request, omitted
-feature mentions and skipped runtime validation do not release it either: every
-flow this package runs applies it. Keep source-role colors and rich headers as
-well.
+With the profile, the business navigation contract exposes Home, Intelligence
+dashboards with embedded Planning workbenches, and PowerTables. Underlying Planning
+sheets are hidden. Initial InfoBridge refresh is optional; validate wiring and
+report untested materialization separately. Screenshots, reference JSON, a
+two-sheet request, omitted feature mentions and skipped runtime validation do not
+release a profiled build from any part of the baseline.
 
-Use Arial for all authored text, including effective Matrix per-measure/header
-overrides, rich-text CSS, serialized chart text, slicers and native Home text.
-Do not carry a different reference font into a newly authored flow.
+With the profile, use Arial for all authored text, including effective Matrix
+per-measure/header overrides, rich-text CSS, serialized chart text, slicers and
+native Home text. Do not carry a different reference font into a newly authored flow.
 
-These are the defaults this package writes into every new Fabric Plan
-application, so a prompt that never mentions them still gets them:
+Every build, with or without the profile, writes these:
 
 1. Consistent measure role colors: amber Input/Forecast, purple Formula, blue
    Power BI, teal linked data. Resolve actual source types and preserve period,
    lock, conditional-format and edit-permission meaning.
 2. A rich-text business description and matching legend for every Planning
    sheet. The generated [fields] list is not an acceptable header.
+
+The profile adds these, so a prompt that names the profile but none of them still
+gets them:
+
 3. Intelligence dashboard coverage for every Planning owner: one workspace per
    owner, with meaningful text header, real semantic-dimension slicers, relevant
    category/variance charts, and the embedded Planning grid below. Preserve
@@ -35,9 +40,11 @@ application, so a prompt that never mentions them still gets them:
    authored dashboards. Use complete render defaults and all visible normal
    pages, with reserved space above the grid. Buttons/bookmark tabs are different
    controls. Use `scripts/plan.py construct-native navigator` for them and `check-application-defaults` to verify coverage; no separate navigation guide is bundled here.
+   Without the profile, a dashboard carries a navigator only when it sets
+   `"navigator": true`; with it, `"navigator": false` is refused.
 
-Do not silently omit any default or call an application complete if a required
-phase failed. Native Home is not an ordinary sheet named Home and is not the same
+With the profile, do not silently omit any default or call an application
+complete if a required phase failed. Native Home is not an ordinary sheet named Home and is not the same
 thing as an Intelligence dashboard. Home content, role priority/audience and the
 Plan's Home visibility switch are separate requirements.
 
@@ -49,8 +56,8 @@ Plan's Home visibility switch are separate requirements.
 
 ## Defaults owned by other guides
 
-These also apply to every new application. Preserve intentional existing
-overrides, locks, filters and source bindings.
+These apply to every new application, with or without the profile. Preserve
+intentional existing overrides, locks, filters and source bindings.
 
 - **Totals:** every new Planning grid uses explicit row grand total Top, row
   subtotal Top, column grand total Left and column subtotal off. Read the
@@ -92,8 +99,8 @@ through the documented phases. There is no reference-only staging shortcut or
 automatic reduced-scope deployment; the original request and import-contract
 checks stay authoritative.
 
-`scripts/plan.py build` — which calls `runtime.planning_presentation.build_application` —
-produces these requirements with hidden
+With the profile, `scripts/plan.py build` — which calls
+`runtime.planning_presentation.build_application` — produces these requirements with hidden
 underlying Planning owners and dashboard access. The result
 includes `home.json`, `homeSpec.json`, and `defaultsCheck.json` in addition to the
 existing definition, dashboard and identity files. The generated Plan properties
@@ -101,10 +108,14 @@ include `homeLayout.show: true`, so the public create request sets Home
 visibility, and the authored Everyone layout is written to `almHomeLayout.roles` so its content
 publishes with the same definition. Role-specific Home content, layout and priority are prepared
 locally only, because no public route publishes them. `provision` records the role-specific phase
-as unsupported and never reports it as delivered.
+as unsupported and never reports it as delivered. Without the profile, the result has
+`home.json` and `homeSpec.json` only when the spec authors a Home, and no
+`defaultsCheck.json`; with no authored Home, `homeLayout` is left out of the Plan
+properties so the product's own Home visibility applies.
 
-`home_defaults` preserves existing authored Home blocks, fills missing description
-and preview-card content, and requires show=true. New baseline content uses the
+With the profile, `home_defaults` preserves existing authored Home blocks, fills missing
+description and preview-card content, and requires show=true. Without it, an authored
+Home keeps exactly the blocks it declares and its own `show`. New baseline content uses the
 __everyone__ layout without changing security or granting access. Preserve
 other role layouts, their ordering and audience rules. For an existing application,
 start from a fresh export and reuse existing populated content; fill gaps
@@ -129,7 +140,7 @@ path for an application. Its evidence explicitly sets `applicationComplete:false
 Use the normal builder or compose every required phase.
 
 `runtime.application_defaults.require_delivery_phases(authored, home_visible=...,
-dashboard_geometry=..., dashboard_visibility=...)` is the completion gate. Pass
+dashboard_geometry=..., dashboard_visibility=...)` is the completion gate of a profiled build. Pass
 the aligned dashboard GUIDs and the dashboard GUIDs declared visible in the
 successful public create; Home uses the visibility declared at creation.
 Pass real receipts, never optimistic placeholders. The gate reruns the authored
@@ -138,12 +149,16 @@ not published. `provision` calls it, including for cached builds. A custom
 composed workflow must use the same gate before writing a completed receipt or
 claiming full delivery.
 
-The baseline has no switch: `build` and `provision` apply it before any write,
-hiding Home raises, and `check-application-defaults` refuses a Plan that skips a
-phase. Declining it today means the run stops rather than passing with a note.
-Keep construction/save status separate from runtime validation. A
-scoped repair does not authorize unrelated report changes; report any unmet
-application baseline instead of describing the whole flow as complete.
+The profile is the only switch. With it, `build` and `provision` apply the baseline
+before any write, hiding Home raises, a dashboard that sets `"navigator": false` is
+refused, and `check-application-defaults` and the completion gate refuse a Plan that
+skips a phase. Without it, `build` and `provision` write only what the spec declares:
+no dashboard, Home, Page Navigator or font is added, Planning grids state the
+product's default font, and `provision` records `mandatoryDefaults: not-requested`
+and checks the import contract and the saved readback. Keep construction/save status
+separate from runtime validation. A scoped repair does not authorize unrelated report
+changes; when the profile was requested, report any unmet part of the baseline
+instead of describing the whole flow as complete.
 
 ## Validate according to the user's current instruction
 

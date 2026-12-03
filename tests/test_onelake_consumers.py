@@ -35,7 +35,7 @@ class OneLakeConsumers(unittest.TestCase):
         field=fields[0]['id']
         spec={'name':'Synthetic OneLake Test','queryFields':fields,'sheets':[{'name':'Pay','rows':['Region[Region]'],'columns':['Period[Month]'],'measures':[{'key':'pay','label':'Plan Pay','kind':'Native','source':field},{'key':'double','label':'Double Pay','kind':'Formula','formula':'${pay} * 2'}]}],
             'dashboards':[{'name':'Pay Review','owner':'Pay','slicers':[{'field':'Region[Region]'}],'cards':[{'field':field,'label':'Plan Pay','aggregation':'sum'}],'charts':[{'category':'Period[Month]','field':field,'label':'Plan Pay trend','aggregation':'sum'}]}]}
-        b=build_application(model,spec);self.assertEqual(b['defaultsCheck']['hiddenPlanningOwners'],1)
+        b=build_application(model,{**spec,'profile':'application-baseline'});self.assertEqual(b['defaultsCheck']['hiddenPlanningOwners'],1)
         linked=[]
         for v in b['raw'].values():linked.extend(a for a in v.get('properties',{}).get('pivotAssignments',[]) if a.get('sourceType')=='InfoBridge')
         self.assertEqual(len(linked),3)

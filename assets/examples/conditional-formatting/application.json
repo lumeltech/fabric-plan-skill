@@ -1,4 +1,5 @@
 {
+  "profile": "application-baseline",
   "name": "CF Planning Studio - Fresh Package Example",
   "requiredCapabilities": [
     "planning.numeric",

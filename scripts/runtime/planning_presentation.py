@@ -141,17 +141,25 @@ def build_application(model,spec,registry=None):
     from .construct import build
     from .workflow import compile_home
     from .codec import pack
-    from .application_defaults import check_application_defaults
-    prepared=application_defaults(model,spec)
+    from .application_defaults import baseline_requested,check_application_defaults,home_defaults
+    baseline=baseline_requested(spec)
+    # Without the profile the request is built as declared; an authored Home keeps its own blocks.
+    prepared=application_defaults(model,spec) if baseline else home_defaults(spec,required=False) if spec.get('home') else copy.deepcopy(spec)
     result=build(model,prepared,registry)
-    result['home']=compile_home(prepared['home'])
-    result['homeSpec']=prepared['home']
-    from .home_fit import place_home
-    place_home(result['raw']['planProperties.json']['properties'],result['home'],prepared['home'])
-    result['raw']['planProperties.json']['properties'].setdefault('homeLayout',{})['show']=True
+    properties=result['raw']['planProperties.json']['properties']
+    if 'home' in prepared:
+        result['home']=compile_home(prepared['home'])
+        if not baseline:
+            from .application_typography import product_font
+            result['home']=product_font(result['home'])
+        result['homeSpec']=prepared['home']
+        from .home_fit import place_home
+        place_home(properties,result['home'],prepared['home'])
+        properties.setdefault('homeLayout',{})['show']=prepared['home']['show']
     result['envelope']=pack(result['raw'])
-    result['presentationCheck']=check_application(result['raw'])
-    result['defaultsCheck']=check_application_defaults(result['raw'],result['home'])
+    if baseline:
+        result['presentationCheck']=check_application(result['raw'])
+        result['defaultsCheck']=check_application_defaults(result['raw'],result['home'])
     from .authoring_flow import require_import_contract
     result['buildRequest']=copy.deepcopy(spec)
     result['importContract']=require_import_contract(spec,result)

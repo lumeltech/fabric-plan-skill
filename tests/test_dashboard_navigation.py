@@ -13,7 +13,7 @@ from runtime.navigator_defaults import require_complete_defaults
 ROOT=Path(__file__).resolve().parents[1]
 
 def build(explicit=False):
-    model=load(ROOT/'assets/fixtures/model.json');spec=load(ROOT/'assets/fixtures/finance-spec.json')
+    model=load(ROOT/'assets/fixtures/model.json');spec={**load(ROOT/'assets/fixtures/finance-spec.json'),'profile':'application-baseline'}
     if explicit:
         owner=spec['sheets'][0]['name']
         spec['dashboards']=[{'name':'Executive review','owner':owner,'slicers':[],'cards':[]},

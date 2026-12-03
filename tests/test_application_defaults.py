@@ -27,7 +27,7 @@ class RequiredDefaultsTests(unittest.TestCase):
             self.assertEqual(owner['isHidden'], owner['displayName'] == dashboard['owner'])
         self.assertEqual(len(require_business_navigation(raw)), 1)
 
-    def build(self):return build_application(load(ROOT/'assets/fixtures/model.json'),load(ROOT/'assets/fixtures/finance-spec.json'))
+    def build(self):return build_application(load(ROOT/'assets/fixtures/model.json'),{**load(ROOT/'assets/fixtures/finance-spec.json'),'profile':'application-baseline'})
     def test_all_four_defaults_built_without_optional_flags(self):
         b=self.build();r=check_application_defaults(b['raw'],b['home'])
         self.assertTrue(b['raw']['planProperties.json']['properties']['homeLayout']['show'])
@@ -88,7 +88,7 @@ class RequiredDefaultsTests(unittest.TestCase):
 
     def test_component_only_construction_is_never_application_complete(self):
         from runtime.construct import build
-        b=build(load(ROOT/'assets/fixtures/model.json'),load(ROOT/'assets/fixtures/finance-spec.json'))
+        b=build(load(ROOT/'assets/fixtures/model.json'),{**load(ROOT/'assets/fixtures/finance-spec.json'),'profile':'application-baseline'})
         self.assertTrue(b['raw']['planProperties.json']['properties']['homeLayout']['show'])
         self.assertFalse(b['evidence']['applicationComplete'])
         with self.assertRaisesRegex(ValueError,'missing rich'):require_delivery_phases(b,home_visible=True,dashboard_geometry=[],dashboard_visibility=[])

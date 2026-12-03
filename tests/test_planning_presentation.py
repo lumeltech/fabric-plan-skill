@@ -47,7 +47,7 @@ class PresentationTests(unittest.TestCase):
         self.assertEqual(p['visualState']['formatConfig']['measure'][mid],b['visualState']['formatConfig']['measure'][mid])
 
     def test_app_adds_header_slicers_charts_and_embed_for_each_owner(self):
-        m,s,_,_,_=sample();original=copy.deepcopy(s);out=build_application(m,s)
+        m,s,_,_,_=sample();s['profile']='application-baseline';original=copy.deepcopy(s);out=build_application(m,s)
         self.assertEqual(s,original);self.assertEqual(out['presentationCheck']['coveredByRichDashboard'],len(s['sheets']))
         self.assertEqual(len(out['dashboardIdentities']),len(s['sheets']))
         for d in out['dashboardIdentities']:

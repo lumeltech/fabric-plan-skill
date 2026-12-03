@@ -221,7 +221,7 @@ def note_height(footnote_lines):
     """Height of the note slot: 44 units, or enough for the IBCS footnote lines."""
     return max(44,20+16*footnote_lines)
 
-def stacked_rectangles(slicers,cards, *, width=1600,grid_height=600,charts=0,footnote_lines=0):
+def stacked_rectangles(slicers,cards, *, width=1600,grid_height=600,charts=0,footnote_lines=0,navigator=True):
     if not 1000<=width<=2400 or grid_height<450: raise ValueError('Readable desktop canvas/grid minimum not met')
     if not 0<=slicers<=12 or not 0<=cards<=9: raise ValueError('Dashboard visual count outside supported layout')
     margin=24;gap=16;inner=width-2*margin;y=margin
@@ -233,7 +233,8 @@ def stacked_rectangles(slicers,cards, *, width=1600,grid_height=600,charts=0,foo
         y+=math.ceil(n/cols)*(h+gap)
     if not footnote_lines:
         r['note']={'x':margin,'y':y,'width':inner,'height':44};y+=60
-    r['navigator']={'x':margin,'y':y,'width':inner,'height':48};y+=64
+    if navigator:
+        r['navigator']={'x':margin,'y':y,'width':inner,'height':48};y+=64
     r['grid']={'x':margin,'y':y,'width':inner,'height':grid_height};height=y+grid_height+margin
     if footnote_lines:
         # Footnotes close the page, below the grid.
@@ -246,10 +247,10 @@ def stacked_rectangles(slicers,cards, *, width=1600,grid_height=600,charts=0,foo
             if key<k and overlap(a,b,gap-1e-7): raise ValueError('Layout collision')
     return {'width':width,'height':height,'unit':'pixel','rectangles':r}
 
-def rectangles(slicers, cards, *, width=1920, grid_height=560, charts=0, pages=1, layout=None, viewport=None, footnote_lines=0):
+def rectangles(slicers, cards, *, width=1920, grid_height=560, charts=0, pages=1, layout=None, viewport=None, footnote_lines=0, navigator=True):
     from .stack_layout import fit_stack, reading_height, fill_columns
     if layout == 'stacked':
-        stacked=stacked_rectangles(slicers,cards,width=width,grid_height=grid_height,charts=charts,footnote_lines=footnote_lines)
+        stacked=stacked_rectangles(slicers,cards,width=width,grid_height=grid_height,charts=charts,footnote_lines=footnote_lines,navigator=navigator)
         if viewport is not None:
             height=max(stacked['height'],reading_height(width,viewport))
             if height>8000: raise ValueError('Canvas exceeds native limits')
@@ -259,7 +260,7 @@ def rectangles(slicers, cards, *, width=1920, grid_height=560, charts=0, pages=1
         return stacked
     if not (1000 <= width <= 2400 and 0 <= slicers <= 12 and 0 <= cards <= 9 and charts >= 0 and grid_height >= 450):
         raise ValueError('Invalid desktop dashboard dimensions or visual count')
-    slots = {'header','navigator','note','grid'} | {f'{k}:{i}' for k,n in
+    slots = {'header','note','grid'} | ({'navigator'} if navigator else set()) | {f'{k}:{i}' for k,n in
              [('slicer',slicers),('chart',charts),('card',cards)] for i in range(n)}
     margin,gap=24,16
     if isinstance(layout,dict):
@@ -282,9 +283,11 @@ def rectangles(slicers, cards, *, width=1920, grid_height=560, charts=0, pages=1
         rail=max(216,width//6)
         main=margin+rail+gap if slicers else margin
         nav_h=24+36*max(1,pages) if slicers else 56
-        note_y=top if slicers else top+nav_h+gap
+        # The first free row under the navigator; without one the page starts under the header.
+        below=top+nav_h+gap if navigator else top
+        note_y=top if slicers else below
         place('header',margin,margin,width-2*margin,100)
-        place('navigator',margin,top,rail if slicers else right-margin,nav_h)
+        if navigator:place('navigator',margin,top,rail if slicers else right-margin,nav_h)
         def rows(prefix,count,cols,h,y):
             for start in range(0,count,cols):
                 group=min(cols,count-start)
@@ -305,7 +308,7 @@ def rectangles(slicers, cards, *, width=1920, grid_height=560, charts=0, pages=1
         target=round(width*59/100) if viewport is None else reading_height(width,viewport)
         baseline=max(target-margin,grid_y+grid_height+chart_rows*(chart_h+gap)+tail)
         if slicers:
-            first=top+nav_h+gap
+            first=below
             baseline=max(baseline,first+slicers*128+(slicers-1)*gap)
             for i,(y,h) in enumerate(fit_stack(first,baseline,gap,[1]*slicers)):
                 place(f'slicer:{i}',margin,y,rail,h)
@@ -331,17 +334,22 @@ def styled_spec(spec,page_style):
     style=merge_styles(page_style,spec.get('style'))
     return {**spec,'style':style} if style else spec
 
-def dashboard(model,spec,owners,registry, *, query_fields=(),page_count=1):
-    """Build one report page; a page "style" reaches every card and chart on it."""
-    allowed={'name','owner','title','description','note','slicers','cards','charts','width','gridHeight','layout','viewport','table','ibcs','style'}
+def dashboard(model,spec,owners,registry, *, query_fields=(),page_count=1,navigator=True):
+    """Build one report page; a page "style" reaches every card and chart on it.
+
+    `navigator` is the default for the page's own "navigator" option: whether it carries a Page Navigator.
+    """
+    allowed={'name','owner','title','description','note','slicers','cards','charts','width','gridHeight','layout','viewport','table','ibcs','style','navigator'}
     if set(spec)-allowed: raise ValueError('Unconsumed dashboard options')
+    navigator=spec.get('navigator',navigator)
+    if type(navigator) is not bool: raise ValueError('The dashboard navigator option must be true or false')
     if spec['owner'] not in owners: raise ValueError('Dashboard source Planning owner unavailable')
     from .ibcs_report import check_story,footnote_text,matrix_table,message_title
     from .tree_visuals import tree_requirements
     if 'table' in spec and not isinstance(spec['table'],dict): raise ValueError('The dashboard table must be an object')
     story=check_story(spec['ibcs']) if 'ibcs' in spec else None
     if story and story['footnotes'] and 'note' in spec: raise ValueError('Footnotes use the note slot; give either note or IBCS footnotes')
-    owner=owners[spec['owner']];sid=guid();layout=rectangles(len(spec['slicers']),len(spec['cards']),width=spec.get('width',1920),grid_height=spec.get('gridHeight',560),charts=len(spec.get('charts',[])),pages=page_count,layout=spec.get('layout'),viewport=spec.get('viewport'),footnote_lines=len(story['footnotes']) if story else 0)
+    owner=owners[spec['owner']];sid=guid();layout=rectangles(len(spec['slicers']),len(spec['cards']),width=spec.get('width',1920),grid_height=spec.get('gridHeight',560),charts=len(spec.get('charts',[])),pages=page_count,layout=spec.get('layout'),viewport=spec.get('viewport'),footnote_lines=len(story['footnotes']) if story else 0,navigator=navigator)
     sheet=sheet_properties(layout['width'],layout['height']);sp=sheet['properties']
     sp.update(excludedFilterContextAssignments={},filterContextUserConfig={})
     sp['canvasStyle']['background'].update(isEnabled=True,opacity=1)
@@ -396,9 +404,10 @@ def dashboard(model,spec,owners,registry, *, query_fields=(),page_count=1):
         # A Matrix page has no input grid; its caption names the table instead.
         default='Plan inputs in the grid below.' if 'table' not in spec else spec['table'].get('label','')
         add('BI_TEXT','note',rich_text([[{'text':spec.get('note',default),'size':12}]],name='Plan workbench' if 'table' not in spec else 'Table caption'))
-    nav_rect=layout['rectangles']['navigator']
-    direction='vertical' if nav_rect['width'] < layout['width']/2 else 'horizontal'
-    add('BI_RUNTIME_INPUT','navigator',page_navigator(direction))
+    if navigator:
+        nav_rect=layout['rectangles']['navigator']
+        direction='vertical' if nav_rect['width'] < layout['width']/2 else 'horizontal'
+        add('BI_RUNTIME_INPUT','navigator',page_navigator(direction))
     placement = owner.get('placementIds')
     if 'table' in spec:
         # The Matrix takes the grid slot; input stays with the Planning owner's own page.

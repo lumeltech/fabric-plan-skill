@@ -30,11 +30,12 @@ def publish_application(config,authored,run):
     from .public_alignment import check_placements
     dashboards=[check_placements(raw,d) for d in authored.get('dashboardIdentities',[])]
     declared={s['recordGuid'] for s in raw['definition.json']['sheets'] if s['sheetType']=='REPORTING'}
-    if not declared or declared!={d['sheetGuid'] for d in dashboards}:
+    from .application_defaults import baseline_requested
+    if declared!={d['sheetGuid'] for d in dashboards} or (not declared and baseline_requested(authored.get('buildRequest') or {})):
         raise ValueError('Full application requires every Intelligence dashboard and its embedded grid placement')
     run=Path(run);run.mkdir(parents=True,exist_ok=True)
     signature=sha(dumps({'target':{k:config[k] for k in ('apiBase','workspaceId','name') if k in config},
-                         'raw':raw,'home':authored['home'],'homeSpec':authored['homeSpec']}))
+                         'raw':raw,'home':authored.get('home'),'homeSpec':authored.get('homeSpec')}))
     checkpoint=run/'application-target.json'
     if checkpoint.exists():
         if load(checkpoint)!=signature:
@@ -63,7 +64,7 @@ def publish_application(config,authored,run):
     else:
         home['persistence']='not-applicable'
     readback={'status':'not-checked','reason':home['persistence']}
-    if home['persistence']=='present-in-saved-read':
+    if home['persistence'] in ('present-in-saved-read','not-authored'):
         from .authoring_flow import verify_saved_definition
         report=verify_saved_definition(load(run/'saved-definition.json'),raw,create_sources=True)
         save(run/'saved-verification.json',report)
@@ -83,7 +84,8 @@ def delivery_findings(delivery):
     if home['gap'] is not None:
         errors.append({'phase':'home-role-content','status':'unsupported','error':home['gap']})
     elif home.get('error'):
-        errors.append({'phase':'home-readback','status':'failed' if home['persistence']=='not-in-saved-read' else 'unverified',
+        errors.append({'phase':'home-readback' if home['content']!='not-authored' else 'definition-readback',
+            'status':'failed' if home['persistence']=='not-in-saved-read' else 'unverified',
             'error':home['error'].rstrip('. ')+'; the Plan ID and run directory stay usable: the same command re-reads without creating a second Plan.'})
     readback=delivery['savedDefinition']
     if readback['status']=='failed':
@@ -99,7 +101,7 @@ def preflight(spec):
     if not isinstance(requested,list) or not requested: raise ValueError('Agent must enumerate requiredCapabilities from the complete business request')
     unknown=set(requested)-SUPPORTED
     if unknown: raise ValueError('API_CONSTRUCTION_GAP: '+', '.join(sorted(unknown)))
-    allowed={'name','sheets','requiredCapabilities','home','dashboards','theme'}
+    allowed={'name','sheets','requiredCapabilities','home','dashboards','theme','profile'}
     if set(spec)-allowed: raise ValueError('Unconsumed spec modules: '+', '.join(sorted(set(spec)-allowed)))
     for s in spec['sheets']:
         known={'name','sheetId','visualId','rows','columns','measures','pivots','activePivot','capabilities','pivot',
@@ -131,6 +133,9 @@ def compile_home(spec):
     return readable_home_layout(items,rows,content_width_px=spec.get('contentWidthPx'))
 
 def home_delivery(authored):
+    if authored.get('home') is None:
+        # No Home was authored: nothing is published and its visibility is left to the product.
+        return {'visibility':'not-authored','show':None,'roleId':None,'content':'not-authored','gap':None}
     # The definition itself decides: an Everyone layout placed by build is published content,
     # while a role or priority outside the public transfer stays local.
     published=home_content_matches(authored['raw'],authored.get('home'))
@@ -150,6 +155,7 @@ def home_readback(client,workspace,plan,authored):
         save(client.journal.parent/'saved-definition.json',raw)
     except (OSError,ValueError,RuntimeError,KeyError,TypeError,AttributeError) as error:
         return 'read-failed','Home readback could not read the saved definition of '+plan+': '+str(error)
+    if authored.get('home') is None:return 'not-authored',None
     try:
         require_published_home(authored['home'],raw,plan)
     except ValueError as error:
@@ -172,7 +178,9 @@ def provision(config,model,spec,run):
         return {'planId':None,'completion':'No independent supported data sheet remains',
                 'coverage':scope['coverage'],'originalScopeComplete':False,'mutation':'none'}
     from .planning_presentation import application_defaults,check_application,build_application
-    spec=application_defaults(model,spec)
+    from .application_defaults import baseline_requested
+    baseline=baseline_requested(spec)
+    if baseline:spec=application_defaults(model,spec)
     preflight(spec)
     if not isinstance(config.get('name'),str) or not config['name'].strip():
         raise ValueError('The destination file needs a non-empty "name": the Plan display name, equal to the spec name')
@@ -184,15 +192,16 @@ def provision(config,model,spec,run):
         authored=load(cp)
         if authored['signature']!=signature: raise ValueError('Resume input drift; reconcile explicitly without recreating the Plan')
     else:
-        authored=build_application(model,spec);validate_plan(authored['raw']);check_application(authored['raw'])
+        authored=build_application(model,spec);validate_plan(authored['raw'])
+        if baseline:check_application(authored['raw'])
         authored.update(signature=signature,publicSchemas=require_public_schema_acceptance(authored['raw']))
         save(cp,authored)
     require_public_schema_acceptance(authored['raw'])
     from .application_defaults import check_application_defaults,require_delivery_phases
-    # Resumed/cached constructions must satisfy the same mandatory baseline.
-    check_application_defaults(authored['raw'],authored.get('home'))
+    # A resumed or cached construction must satisfy the baseline its request named.
+    if baseline:check_application_defaults(authored['raw'],authored.get('home'))
     from .authoring_flow import require_authored_flow
-    require_authored_flow(authored,spec)
+    contract=require_authored_flow(authored,spec)
     # acceptance.json only summarizes the create-time rectangles, so record what this run reviewed:
     # without it, a later export has no baseline that was not derived from itself.
     from .public_alignment import capture_geometry
@@ -200,8 +209,12 @@ def provision(config,model,spec,run):
     delivery=publish_application(config,authored,run)
     plan=delivery['planId'];home=delivery['home'];dashboards=delivery['dashboards']
     phase_errors=delivery['phaseErrors']
-    defaults=require_delivery_phases(authored,home_visible=home['show'],dashboard_geometry=[d['sheetGuid'] for d in dashboards],
-        dashboard_visibility=[s['recordGuid'] for s in authored['raw']['definition.json']['sheets'] if s['sheetType']=='REPORTING' and not s['isHidden']])
+    if baseline:
+        defaults=require_delivery_phases(authored,home_visible=home['show'],dashboard_geometry=[d['sheetGuid'] for d in dashboards],
+            dashboard_visibility=[s['recordGuid'] for s in authored['raw']['definition.json']['sheets'] if s['sheetType']=='REPORTING' and not s['isHidden']])
+    else:
+        # The request did not name the baseline, so this run claims only the import contract.
+        defaults={'mandatoryDefaults':'not-requested','importContract':contract,'dashboardSaves':len(dashboards),'runtimeValidation':'not-run'}
     evidence={'planId':plan,'construction':'passed','mandatoryDefaults':defaults,'import':delivery.get('import'),
         'visibilitySource':'public-create','dashboardIntent':'dashboard-intent.json',
         'home':home,'dashboards':dashboards,'savedDefinition':delivery['savedDefinition'],

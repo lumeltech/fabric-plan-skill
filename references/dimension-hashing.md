@@ -5,16 +5,8 @@ dimension identity and portability. Discover **ANCHOR-MEASURES**.
 
 ## Exact contract
 
-1. Take the exact original source metadata field ID (`externalKey`), including
-   hierarchy prefixes, punctuation and case. Encode it as UTF-8 unchanged.
-2. Hash it with seed-zero **XXH3-64**, not XXH64, FNV, SHA or a salted variant.
-3. Serialize the unsigned result as a canonical decimal string. Reuse native IDs
-   already supplied by the current owner; do not hash those IDs a second time.
-4. Resolve **all** dimensions in current Pivot row order and column order, even
-   dimensions not selected by this particular anchor. Join IDs on each axis with
-   `-`, and join the two strings with exactly `__` (two underscores).
-5. XXH3-64 that UTF-8 string and serialize lowercase hex without `0x` or leading
-   zeroes (Rust `{:x}`). Zero itself would be `"0"`. Do not force 16 characters.
+One command derives both values. Do not work out a native ID or a layout hash by
+hand, and do not copy either from another Plan.
 
 ```sh
 python scripts/plan.py construct-native dimension-hash --input dimension-hash.request.json --out dimension-hash.json
@@ -24,11 +16,22 @@ The request lists the exact original field IDs in current Pivot order:
 `{"row_field_ids": ["DimProduct[Manufacturer]"], "column_field_ids": ["Date[Year]"]}`.
 The result holds each field's native ID under `rows` and `columns`, and the `layoutHash`.
 
-An empty axis is `[]`; its joined string is empty. Two empty axes hash `__`, but
-an enabled anchor still needs at least one selected dimension. Hash generation
-does not override that business/configuration constraint. IDs must be strings
-from `"0"` through `"18446744073709551615"`, no signs or leading zeroes. Never pass
-them through a JavaScript Number: these values commonly exceed 2^53.
+1. Give each field's exact original source metadata ID (`externalKey`), including
+   hierarchy prefixes, punctuation and case. One changed character gives another ID.
+2. List **all** dimensions in current Pivot row order and column order, even
+   dimensions not selected by this particular anchor.
+3. Pass original field IDs only, never a native ID. An existing owner already
+   carries its dimensions' native IDs: keep them, and let `construct-native anchor`
+   work out the layout hash from that owner's current properties.
+4. Keep each native ID as the decimal string the command returns, and the layout
+   hash as the lowercase hex string it returns. The hash has no `0x` prefix and no
+   leading zeroes, so it can be shorter than 16 characters. Do not pad it.
+
+An empty axis is `[]`, but an enabled anchor still needs at least one selected
+dimension. The command does not override that business/configuration constraint.
+IDs must be strings from `"0"` through `"18446744073709551615"`, no signs or
+leading zeroes. Never pass them through a JavaScript Number: these values
+commonly exceed 2^53.
 
 | Exact source ID | Expected native ID |
 | --- | --- |
@@ -62,12 +65,10 @@ changes; it is never used as the native `dimension_hash`.
 
 ## Implementation and evidence
 
-- The operational implementation is Python:
-  `runtime.dimension_hash.generate_dimension_id` and
-  `runtime.dimension_hash.generate_dimension_hash`, over the bundled XXH3
-  implementation in `runtime.identity`. No JavaScript runtime, npm install or
-  saved donor hash is needed, and the reference JavaScript implementation and
-  tests that accompanied the original notes are not distributed with this package.
+- The command runs on the bundled Python runtime. No JavaScript runtime, npm
+  install or saved donor hash is needed, and the reference JavaScript
+  implementation and tests that accompanied the original notes are not
+  distributed with this package.
 - Local replay of an earlier exported report matched six source-field IDs,
   every anchor layout hash, and all 21 anchor configurations. No target IDs,
   tokens, report access or earlier chat are required by the portable builder.

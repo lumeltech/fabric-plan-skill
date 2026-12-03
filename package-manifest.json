@@ -30,6 +30,27 @@
       "apm.yml",
       "package-manifest.json"
     ],
+    "repository-only-assets": [
+      "assets/examples/anchor-measures/",
+      "assets/examples/conditional-formatting/",
+      "assets/examples/forecast-time-intelligence/",
+      "assets/examples/measure-weighted-rules/",
+      "assets/examples/navigator-defaults/",
+      "assets/examples/numeric-column-values/",
+      "assets/examples/saved-view-reference/",
+      "assets/examples/verified-authoring-flow/",
+      "assets/examples/forecast-repair.request.json",
+      "assets/examples/forecast-review.request.json",
+      "assets/examples/measure-display.request.json",
+      "assets/examples/planning-presentation.request.json",
+      "assets/examples/roll-forward-intent.json",
+      "assets/fixtures/capacity-spec.json",
+      "assets/fixtures/measure-display-defaults.json",
+      "assets/fixtures/measure-weighted-column-rule.json",
+      "assets/fixtures/measure-weighted-row-rule.json",
+      "assets/fixtures/navigator-spec-*.json",
+      "assets/fixtures/xxh3-vectors.json"
+    ],
     "shared-guidance": [
       "common/"
     ],
@@ -70,6 +91,7 @@
     "tracked_bytecode_allowed": false
   },
   "notes": {
+    "repository-only-assets": "Examples and fixtures that no command reads and no guide, catalog entry or SKILL.md names. They serve the unit tests and maintainers, so tests/stage_skill.py leaves them out of the skill folder. An example a guide names still ships, although no command reads it.",
     "skill-folder": "What ships as the skill in a skills repository; tests/stage_skill.py stages exactly these entries. Everything else, including the README, licence and manifests, stays in this repository.",
     "assets/examples/five-usecases/": "Runtime-required: scripts/runtime/usecases.py reads it. The rest of assets/examples/ is manual."
   }

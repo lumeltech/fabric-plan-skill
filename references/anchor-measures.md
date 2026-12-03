@@ -149,11 +149,10 @@ Bundled `runtime.anchor_measures` provides:
   a local candidate/change list. It preserves input/formula records, aggregation,
   bindings, locks, storage mappings and every unrelated property.
 
-**Hash contract:** the portable implementation uses
-the existing bundled Python XXH3 engine, with no npm dependency or donor report.
-`generate_dimension_id(exact_source_id)` produces an unsigned decimal string;
-`generate_dimension_hash(all_ordered_row_ids, all_ordered_column_ids)` hashes
-`rows.join("-") + "__" + columns.join("-")` and returns lowercase hexadecimal without leading zeroes.
+**Hash contract:** `construct-native dimension-hash` returns each field's native ID
+as an unsigned decimal string, and the layout hash of all ordered row and column
+dimensions as lowercase hexadecimal without leading zeroes. It needs no npm
+dependency or donor report. The dimension hashing guide gives the request and its rules.
 
 For offline authoring, pass exact current owner properties plus requests:
 

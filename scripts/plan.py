@@ -91,7 +91,7 @@ def build_parser():
     w=sp.add_parser('provision',help='Create or resume a Plan from config, model and spec; writes only to the named destination'); w.add_argument('--config',required=True); w.add_argument('--model',required=True); w.add_argument('--spec',required=True); w.add_argument('--run',required=True)
     ms=sp.add_parser('prepare-maintenance',help='Add deferred PowerTable sheets to a baseline; publish and bind the catalog separately');ms.add_argument('--baseline',required=True);ms.add_argument('--requests',required=True);ms.add_argument('--out',required=True)
     ps=sp.add_parser('prepare-scope',help='Map a spec onto supported features with retained scope and per-feature coverage');ps.add_argument('--spec',required=True);ps.add_argument('--model');ps.add_argument('--out',required=True)
-    cb=sp.add_parser('construct-native',help='Build one native source object, such as an anchor, rule or navigator, from a request'); cb.add_argument('action',choices=['anchor','number-parameter','input','formula','cube-settings','rule','weighted-rule','powertable-source','powertable-rows','navigator','dimension-mapping','table-column','bridge-consumer','contribution','embedded-planning','planning-blend','attribute-mapping','constant-mapping','repeat-mapping','mapping-table','blend-from-visuals','attribute-refs','dimension-hash','home-layout','query-fields','visual-type','chart-theme','plan-theme','chart-style','chart-filter-audit']); cb.add_argument('--input',required=True); cb.add_argument('--out',required=True)
+    cb=sp.add_parser('construct-native',help='Build one native source object, such as an anchor, rule or navigator, from a request'); cb.add_argument('action',choices=['anchor','number-parameter','input','formula','cube-settings','rule','weighted-rule','powertable-source','powertable-rows','navigator','dimension-mapping','table-column','bridge-consumer','contribution','embedded-planning','planning-blend','attribute-mapping','constant-mapping','repeat-mapping','mapping-table','blend-from-visuals','attribute-refs','dimension-hash','home-layout','query-fields','visual-type','chart-theme','plan-theme','chart-style','chart-filter-audit','consumer-audit','import-bindings','arial-fonts','sql-table']); cb.add_argument('--input',required=True); cb.add_argument('--out',required=True)
     cb.add_argument('--authored',help='construction.json from build, passed to a kind that reads the authored application')
     for command,ti_help in (
         ('check-formula-syntax','Report native comparison-equality defects in a formula; runtime validation not run'),
@@ -247,7 +247,8 @@ def main():
         from runtime.planning_presentation import build_application
         result=build_application(load(args.model),load(args.spec),Registry(load(args.registry)) if args.registry else None)
         out=Path(args.out); out.mkdir(parents=True,exist_ok=True)
-        for k in ('raw','envelope','registry','identities','dashboardIdentities','presentationCheck','defaultsCheck','home','homeSpec','evidence','buildRequest','importContract'): save(out/(k+'.json'),result[k])
+        for k in ('raw','envelope','registry','identities','dashboardIdentities','presentationCheck','defaultsCheck','home','homeSpec','evidence','buildRequest','importContract'):
+            if k in result: save(out/(k+'.json'),result[k])
         save(out/'construction.json',result)
         public_schemas=require_public_schema_acceptance(result['raw'])
         save(out/'validation.json',{'invariants':validate_plan(result['raw']),'publicSchemas':public_schemas})
@@ -333,7 +334,7 @@ def main():
         save(args.out,audit(**load(args.input)))
     elif args.cmd=='construct-native':
         from runtime import input_factories,rule_factories,powertable_factory,navigator_api,dimension_mapping,table_columns,connected_components,page_parameters,anchor_measures,blend
-        from runtime import attribute_formulas,dimension_hash,home_fit,consumer_bindings,intelligence,ibcs_charts,ibcs_report,chart_styling,chart_filters
+        from runtime import attribute_formulas,dimension_hash,home_fit,consumer_bindings,intelligence,ibcs_charts,ibcs_report,chart_styling,chart_filters,application_typography,sql_definition
         from runtime.cube_contract import multi_dimension_settings
         factories={'anchor':anchor_measures.apply_anchors,'number-parameter':page_parameters.number_parameter,'input':input_factories.input_create,'formula':input_factories.formula_create,'rule':rule_factories.new_rule,'weighted-rule':rule_factories.measure_weighted_rule,
           'powertable-source':powertable_factory.source_request,'powertable-rows':powertable_factory.row_save,'navigator':navigator_api.state,
@@ -347,10 +348,14 @@ def main():
           'dimension-hash':dimension_hash.layout_identity,'home-layout':home_fit.home_content,
           'query-fields':consumer_bindings.proven_output_fields,'visual-type':intelligence.classify_visual,
           'chart-theme':ibcs_charts.apply_chart_theme,'plan-theme':ibcs_report.set_plan_theme,
-          'chart-style':chart_styling.apply_chart_style,'chart-filter-audit':chart_filters.audit_chart_filters}
+          'chart-style':chart_styling.apply_chart_style,'chart-filter-audit':chart_filters.audit_chart_filters,
+          'consumer-audit':consumer_bindings.audit_visual_consumers,'import-bindings':consumer_bindings.restore_import_bindings,
+          'arial-fonts':application_typography.normalize_arial,'sql-table':sql_definition.physical_table}
         request=load(args.input)
         if args.authored:request['authored']=load(args.authored)
-        save(args.out,factories[args.action](**request));print('Constructed source-contract payload; destination compatibility/execution not yet verified.')
+        result=factories[args.action](**request)
+        if args.action=='import-bindings':result={'properties':result[0],'changes':result[1]}
+        save(args.out,result);print('Constructed source-contract payload; destination compatibility/execution not yet verified.')
     elif args.cmd=='prepare-maintenance':
         from runtime.maintenance_shells import add_deferred_powertables
         envelope,manifest=add_deferred_powertables(load(args.baseline),load(args.requests));out=Path(args.out)

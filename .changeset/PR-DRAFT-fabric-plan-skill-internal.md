@@ -34,7 +34,10 @@ audience: internal
   consumed reusable blend sources. No cache-initialization route was added.
 - **Packaging boundary.** `tests/stage_skill.py` stages the skill folder (`SKILL.md`,
   `references/`, `scripts/`, `assets/`) and, with `--with-evals`, the eval specs and graders under
-  `tests/evals/`. The eval runner and the manual eval workflow stage through it.
+  `tests/evals/`. Examples and fixtures that no command reads and no guide names stay in the source
+  repository. Staging into a skills repository writes nothing outside the skill folder and its
+  evals, so the shared `common/` documents are never replaced. The eval runner and the manual eval
+  workflow stage through it.
 - **Scheduled schema check.** `.github/workflows/schema-drift.yml` compares the 21 pinned Plan
   schemas with the publisher each week and fails on drift.
 - `assets/THIRD-PARTY-NOTICES.md` lists the vendored lzutf8 library, the xxHash translation, the
@@ -54,22 +57,27 @@ audience: internal
   resolve in the catalog's `tieOrder`, so the rename changed no ranking. `discover` returns the top
   3 matches unless `--limit N` or `--all` asks for more. A test keeps the `SKILL.md` guide menu,
   the catalog and `references/` in step.
-- **Guides run commands, not Python.** `construct-native` gains ten kinds (`blend-from-visuals`,
+- **Guides run commands, not Python.** `construct-native` gains fourteen kinds (`blend-from-visuals`,
   `attribute-refs`, `dimension-hash`, `home-layout`, `query-fields`, `visual-type`, `chart-theme`,
-  `plan-theme`, `chart-style` and `chart-filter-audit`), and an `--authored` option that passes the
-  build's `construction.json` to a kind that reads it. No guide shows Python to write any more, and
-  every catalog action names a command. `runtime.sql_definition.read_sql_project` still has no
-  command, because it needs a live client.
+  `plan-theme`, `chart-style`, `chart-filter-audit`, `consumer-audit`, `import-bindings`,
+  `arial-fonts` and `sql-table`), and an `--authored` option that passes the build's
+  `construction.json` to a kind that reads it. No guide shows Python to write any more, and every
+  catalog action names a command. `runtime.sql_definition.read_sql_project` still has no command,
+  because it needs a live client. The dimension hashing guide gives the `dimension-hash` request
+  and its input rules, not the derivation.
 - **Evals carry three layers.** Every stimulus in the smoke, full and connected specs has the Layer
   0 graders, a `tool-calls` grader and a `program` verifier. The full eval has 14 stimuli, one per
-  capability group, including a three-turn build. `offline_grader.py` checks the artefact each
-  offline case asked for and that nothing was sent to a workspace. The restructured specs have not
-  been linted with Vally or run against a model, and their budgets are unmeasured.
+  capability group, including a three-turn build and a two-turn formula repair. Fifteen of the
+  nineteen prompts do not name the skill, so their `skill-invocation` graders measure routing.
+  `offline_grader.py` checks the artefact each offline case asked for and that nothing was sent to a
+  workspace. The three specs pass `vally lint --strict` at the pinned version. They have not been
+  run against a model, and their budgets are unmeasured.
 - **Guides are named by topic.** The former `-part-02` and `-part-03` files are
   `roll-forward-worked-cases`, `planning-date-period-lookups`, `planning-date-moving-windows`,
   `planning-date-period-keys`, `intelligence-workspace-acceptance` and
   `connected-powertable-auditing-delivery`. Their content is unchanged, so the preservation hashes
-  still match.
+  still match. The blend mapping guide is split by topic: `blend-definition-construction` holds the
+  worked P&L example, the definition steps and the ALM fixtures, moved unchanged.
 - **Capability gaps ledger.** Each entry of `assets/catalog/api-contract-gaps.json` says what is
   unavailable and what to use instead. The lists of unbundled documents and unrouted modules are
   gone.
@@ -82,6 +90,15 @@ audience: internal
 - Plain dashboard column charts save the `COLUMN_VERTICAL` template Fabric already loads them with.
   Chart styles write data labels without a feature switch; chart background, global font and
   variance labels are not written.
+- **The house baseline is opt-in.** A spec that carries `"profile": "application-baseline"` gets
+  Arial on authored text, a visible Home, an Intelligence dashboard per Planning sheet and a Page
+  Navigator per dashboard, held by `check-application-defaults` and the delivery gate as before.
+  Without the profile, `build` and `provision` write only what the spec declares: no dashboard,
+  Home, navigator or font is added, Home visibility is left to the product, and `provision`
+  records `mandatoryDefaults: not-requested`. The five recipes and the full-application examples
+  carry the profile, and their builds are unchanged. The bundled finance spec does not, so its
+  offline build, and the evals that use it, produce four visible Planning sheets with no dashboard
+  or Home.
 
 ### Removed
 

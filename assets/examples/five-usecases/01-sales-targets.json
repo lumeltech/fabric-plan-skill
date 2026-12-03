@@ -3,6 +3,7 @@
   "title": "Regional Sales Targets",
   "prompt": "Create a 2026 sales target workspace by region and product. Start monthly targets from last year's sales in USD and let managers revise them. Show actual sales against target, highlight shortfalls, and make it easy to compare regions and product categories.",
   "spec": {
+    "profile": "application-baseline",
     "name": "Regional Sales Targets",
     "sheets": [
       {

@@ -6,7 +6,7 @@ or substituted requirement is recorded; unsafe dependencies are never zeroed.
 """
 import copy,re
 
-TOP={'name','sheets','requiredCapabilities','home','dashboards','theme'}
+TOP={'name','sheets','requiredCapabilities','home','dashboards','theme','profile'}
 SHEET={'name','sheetId','visualId','rows','columns','measures','pivots','activePivot','capabilities','pivot',
        'row_expand_state_config','filterContextSettings','superFilterAssignments','header','comments','hidden',
        'dimensionKeyGroups','dimensionKeyOverrides','dimensionIdMappings','dimensionSkipSupport','lookupContextAssignments','context','columnTimeLevels','conditionalFormatting','attributes'}

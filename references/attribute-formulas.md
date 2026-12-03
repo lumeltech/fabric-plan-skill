@@ -6,7 +6,7 @@ When a planner says “use the product brand and the region’s country in my fo
 
 In the reference case, the sheet has ProductName and RegionName on Rows and Gross Revenue in Values. ProductName owns Brand, Category and Subcategory. RegionName owns Country, Continent and City. Its visible Formula measure, `refers to attribute`, reads four of the six attributes. In business terms, it returns 999 for Brand 1 products in the Home category and Essential subcategory in Canada or the USA. All other combinations take the 0 branch. For example, an otherwise identical product in Mexico takes the 0 branch.
 
-`runtime.construct` writes the assignments to both `properties.attributeColumns.items` and `properties.visualState.attributes.items`. Each item has a registration UUID, an owner table and column, and an attribute table and column. In `dataInput.json`, `runtime.attribute_formulas.attribute_ref` renders each operand as `Attr_<unsigned decimal ID>`: seed-zero XXH3-64 of the **registration UUID string**, so repeated references to Country use the same token. `visualState.manage_measures` controls whether the Formula measure is visible.
+`runtime.construct` writes the assignments to both `properties.attributeColumns.items` and `properties.visualState.attributes.items`. Each item has a registration UUID, an owner table and column, and an attribute table and column. In `dataInput.json` each operand is an `Attr_<unsigned decimal ID>` token, which `construct-native attribute-refs` derives from the **registration UUID string**, so repeated references to Country use the same token. `visualState.manage_measures` controls whether the Formula measure is visible.
 
 ## Build the binding
 

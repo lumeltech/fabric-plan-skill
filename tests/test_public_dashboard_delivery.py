@@ -16,7 +16,7 @@ class PublicDashboardDelivery(unittest.TestCase):
         from runtime.forecast_review import from_sheet_assignment
         from runtime.chart_filters import reconcile_chart_filters
         built=build_application(load(ROOT/'assets/fixtures/model.json'),
-                                load(ROOT/'assets/fixtures/finance-spec.json'))
+                                {**load(ROOT/'assets/fixtures/finance-spec.json'),'profile':'application-baseline'})
         raw=built['raw'];identity=built['identities'][0]
         prefix=f"sheets/{identity['sheetId']}/visuals/{identity['visualId']}/"
         record=next(c for c in raw[prefix+'dataInput.json']['columns']
@@ -195,7 +195,7 @@ class PublicDashboardDelivery(unittest.TestCase):
 
     def test_default_definition_contains_all_visual_rectangles(self):
         built = build_application(load(ROOT/'assets/fixtures/context-dashboard-model.json'),
-                                  load(ROOT/'assets/fixtures/context-dashboard-spec.json'))
+                                  {**load(ROOT/'assets/fixtures/context-dashboard-spec.json'), 'profile':'application-baseline'})
         for dashboard in built['dashboardIdentities']:
             self.assertEqual(check_placements(built['raw'], dashboard)['visualCount'], len(dashboard['placements']))
             vid = dashboard['ownerGuid']
@@ -218,7 +218,7 @@ class PublicDashboardDelivery(unittest.TestCase):
             {**deepcopy(template), 'name': f'Page {i + 1}', 'owner': spec['sheets'][i % 2]['name'],
              'width': 1400 + 32 * i, 'viewport': {'width': 1600, 'height': 1000}}
             for i in range(10)]
-        app = build_application(load(ROOT/'assets/fixtures/context-dashboard-model.json'), spec)
+        app = build_application(load(ROOT/'assets/fixtures/context-dashboard-model.json'), {**spec, 'profile':'application-baseline'})
         raw = app['raw']
         owners = raw['definition.json']['sheets'][:2]
         self.assertEqual(len(app['dashboardIdentities']), 10)
@@ -258,7 +258,7 @@ class PublicDashboardDelivery(unittest.TestCase):
 class SavedGeometryIntentTests(unittest.TestCase):
     def setUp(self):
         self.raw = build_application(load(ROOT/'assets/fixtures/context-dashboard-model.json'),
-                                     load(ROOT/'assets/fixtures/context-dashboard-spec.json'))['raw']
+                                     {**load(ROOT/'assets/fixtures/context-dashboard-spec.json'), 'profile':'application-baseline'})['raw']
         self.intent = capture_geometry(self.raw)
         self.pages = [s['recordGuid'] for s in self.raw['definition.json']['sheets']
                       if s['sheetType'] == 'REPORTING']
@@ -506,7 +506,7 @@ class GeometryIntentCommandTests(unittest.TestCase):
         from io import StringIO
         from plan import main
         raw = build_application(load(ROOT/'assets/fixtures/context-dashboard-model.json'),
-                                load(ROOT/'assets/fixtures/context-dashboard-spec.json'))['raw']
+                                {**load(ROOT/'assets/fixtures/context-dashboard-spec.json'), 'profile':'application-baseline'})['raw']
         with tempfile.TemporaryDirectory() as run:
             root = Path(run)
             save(root/'raw.json', raw)

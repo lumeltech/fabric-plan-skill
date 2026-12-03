@@ -3,6 +3,7 @@
   "title": "Rolling Forecast and Quarterly Review",
   "prompt": "Create a rolling sales forecast with January to December 2026 open for planning. Closed periods should follow actuals; each open month should default to the previous month plus 10% and remain editable. Add a quarterly review that reuses the monthly forecast directly, compares it with actual sales, highlights negative variance and lets managers add quarterly commentary.",
   "spec": {
+    "profile": "application-baseline",
     "name": "Rolling Forecast and Quarterly Review",
     "sheets": [
       {

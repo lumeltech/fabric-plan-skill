@@ -14,7 +14,7 @@ def build_example(output):
     model['fields']=[{'id':t+'['+c+']','tableName':t,'columnName':c,'dataType':d,'columnType':'Column'}
         for t,c,d in [('Market','Name','String'),('Period','Month','String'),
                       ('Facts','Estimate','Double'),('Facts','Baseline','Double'),('Facts','Rate','Double')]]
-    spec={'name':'Synthetic column-based estimates','requiredCapabilities':['planning.native-measure','intelligence.charts'],
+    spec={'profile':'application-baseline','name':'Synthetic column-based estimates','requiredCapabilities':['planning.native-measure','intelligence.charts'],
           'sheets':[{'name':'Estimate review','rows':['Market[Name]'],'columns':['Period[Month]'],
                      'measures':[{'key':'estimate','kind':'Native','source':'Facts[Estimate]','label':'Estimate'},
                                  {'key':'baseline','kind':'Native','source':'Facts[Baseline]','label':'Baseline'},

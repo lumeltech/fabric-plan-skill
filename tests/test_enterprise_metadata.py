@@ -133,9 +133,9 @@ class EnterpriseMetadataTests(unittest.TestCase):
         spec = self.eval_spec("fabric-plan-skill-fulleval")
         expected = {"type": "fulleval", "plan": "fabric-plan-skill"}
         self.assertEqual(spec["tags"], expected)
-        # One stimulus per capability group, about a dozen, with a multi-turn session among them.
+        # One stimulus per capability group, about a dozen, with multi-turn sessions among them.
         self.assertGreaterEqual(len(spec["stimuli"]), 12)
-        self.assertTrue(any(len(stimulus.get("turns", [])) >= 2 for stimulus in spec["stimuli"]))
+        self.assertGreaterEqual(sum(len(stimulus.get("turns", [])) >= 2 for stimulus in spec["stimuli"]), 2)
         for stimulus in spec["stimuli"]:
             with self.subTest(stimulus=stimulus["name"]):
                 # No tier and no skill tag: the full eval runs only in its own suite.
@@ -175,6 +175,80 @@ class EnterpriseMetadataTests(unittest.TestCase):
                         self.assertTrue(script.is_file(), script)
                         if script.name == "offline_grader.py":
                             self.assertIn(grader["config"]["env"]["OFFLINE_CASE"], offline.CASES)
+
+    BUDGET_GRADERS = {"token-budget", "error-count", "wall-time", "turn-count", "tool-call-count"}
+
+    @staticmethod
+    def case_score(graders, weights, failed, score=0.0):
+        # The eval harness's rule: graders of one type are averaged, each type's average is
+        # weighted, and the sum is divided by the weights of the types the case uses.
+        by_type = {}
+        for index, grader in enumerate(graders):
+            by_type.setdefault(grader["type"], []).append(score if index == failed else 1.0)
+        active = sum(weights[kind] for kind in by_type)
+        return sum(weights[kind] * sum(scores) / len(scores) for kind, scores in by_type.items()) / active
+
+    def test_one_failed_behaviour_check_fails_a_case_and_one_budget_overrun_does_not(self):
+        # A single trial must fail on any behaviour check and survive one budget overrun. Because
+        # the harness averages graders of one type before weighting them, two graders of the same
+        # behaviour type in a case would each count for half, and one could fail unnoticed.
+        for suite in self.EVAL_SUITES:
+            spec = self.eval_spec(suite)
+            weights, threshold = spec["scoring"]["weights"], spec["scoring"]["threshold"]
+            # The harness's linter refuses weights that do not sum to 1.0.
+            self.assertAlmostEqual(sum(weights.values()), 1.0, delta=0.005, msg=suite)
+            for stimulus in spec["stimuli"]:
+                graders = stimulus["graders"]
+                for index, grader in enumerate(graders):
+                    kind = grader["type"]
+                    with self.subTest(suite=suite, stimulus=stimulus["name"], grader=kind, index=index):
+                        outcome = self.case_score(graders, weights, index)
+                        if kind in self.BUDGET_GRADERS:
+                            self.assertGreaterEqual(outcome, threshold)
+                        else:
+                            self.assertLess(outcome, threshold)
+                        if kind == "prompt" and grader["config"].get("scoring") == "scale_1_5":
+                            # 3 of 5 is half marks and fails the case; 4 of 5 passes it.
+                            self.assertLess(self.case_score(graders, weights, index, 0.5), threshold)
+                            self.assertGreaterEqual(self.case_score(graders, weights, index, 0.75), threshold)
+
+    def test_eval_specs_stay_under_the_yaml_alias_expansion_limit(self):
+        # The eval harness loads a spec with a YAML parser that refuses the document once alias
+        # expansion passes 100, and an alias inside an anchored block counts once for every use
+        # of that block. So an anchored block holds no alias: the count is then the number of
+        # times the busiest anchor is used, which a spec this size never brings near the limit.
+        for suite in self.EVAL_SUITES:
+            text = (ROOT / "tests/evals" / suite / "eval.yaml").read_text(encoding="utf-8")
+            uses, open_blocks, nested = {}, [], []
+            for event in yaml.parse(text):
+                if isinstance(event, yaml.AliasEvent):
+                    uses[event.anchor] = uses.get(event.anchor, 0) + 1
+                    nested.extend(f"*{event.anchor} inside &{anchor}" for anchor in open_blocks if anchor)
+                elif isinstance(event, (yaml.MappingStartEvent, yaml.SequenceStartEvent)):
+                    open_blocks.append(event.anchor)
+                elif isinstance(event, (yaml.MappingEndEvent, yaml.SequenceEndEvent)):
+                    open_blocks.pop()
+            with self.subTest(suite=suite):
+                self.assertEqual(nested, [])
+                self.assertLessEqual(max(uses.values()), 100)
+
+    def test_most_eval_prompts_leave_the_skill_unnamed(self):
+        # A prompt that names the skill makes the skill-invocation grader pass whatever the
+        # description routes on, so most prompts ask as a user would. Those still say Fabric
+        # Plan or Fabric Planning in their opening request, the cue the description routes on.
+        # A prompt may name the skill when its request belongs to another skill or is about
+        # this skill itself; each eval file's header says which do and why.
+        named, total = [], 0
+        for suite in self.EVAL_SUITES:
+            for stimulus in self.eval_spec(suite)["stimuli"]:
+                total += 1
+                opening = stimulus.get("prompt") or stimulus["turns"][0]
+                with self.subTest(suite=suite, stimulus=stimulus["name"]):
+                    if re.search(r"(?i)\bskills?\b", " ".join([opening, *stimulus.get("turns", [])])):
+                        named.append(stimulus["name"])
+                    else:
+                        self.assertRegex(opening, r"\bFabric\s+Plan(?:ning)?\b")
+        self.assertLessEqual(len(named) * 4, total, named)
 
     def test_required_eval_commands_are_commands_the_catalog_advertises(self):
         # A Layer 1 matcher that names a command nobody can run would fail every trial.

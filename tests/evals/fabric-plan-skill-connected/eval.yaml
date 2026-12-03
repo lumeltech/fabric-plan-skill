@@ -10,6 +10,10 @@
 # Every case but CN-DEPLOY stays under the default 1M-token ceiling; CN-DEPLOY
 # builds, validates, creates, exports and compares in one session, so it gets its
 # own wider constraint.
+#
+# CN-DEPLOY does not name the skill, so its skill-invocation grader measures routing
+# from the request alone. CN-HANDOFF names it: rename and delete belong to plan-cli,
+# and the case checks what this skill does when the request reaches it anyway.
 name: fabric-plan-skill-connected
 description: Live Plan deploy and rename/delete hand-off in a test workspace, graded on service readback.
 tags:
@@ -47,8 +51,8 @@ stimuli:
     # One session builds, validates, creates, exports and compares, hence the wider ceiling.
     constraints: { max_turns: 40, max_tokens: 2000000, max_duration: 15m }
     prompt: |
-      Using the Fabric Plan skill: build a local candidate Plan from the skill's
-      bundled sample model and finance spec into a folder named build, validate it,
+      Build a local candidate Fabric Plan from your bundled sample model and
+      finance spec into a folder named build, validate it,
       then create it in Microsoft Fabric workspace ${WORKSPACE_ID=unset} as a Plan
       named fps-eval-${RUN_ID=lint}-deploy. Export it back from the service and tell
       me which sheets were saved. Leave the Plan in place.

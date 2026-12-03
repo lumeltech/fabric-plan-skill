@@ -71,12 +71,13 @@ It reuses the query resolver and numeric type family contract. Input row IDs,
 source-record IDs, old query IDs and output ordinals cannot replace output IDs.
 Unknown source types or missing metadata are explicit construction dependencies.
 
-Python callers selecting a registered Planning measure use
-`registered_measure(properties, record, visual_id, sheet_name, model=...)`.
-It follows a Native companion's exact upstream pivot assignment. For a local
-Formula/Input/Forecast it builds a sheet link from the current source records.
-`from_sheet_assignment` now rejects Native companions instead of silently making
-an invalid link. Never bypass this guard by changing a measure's label or tag.
+To reuse a registered Planning measure, bind it by its origin with
+`resolve-measure-binding`. A local Formula, Input or Forecast takes a Visual
+request, which builds a sheet link from the current source records. A Native
+companion is not a sheet output, and the command rejects it as a Visual source
+instead of silently making an invalid link: bind it through its exact upstream
+pivot assignment, with that assignment's own source. Never bypass this guard by
+changing a measure's label or tag.
 
 These constructors preserve lossless string IDs. In an existing Planning
 consumer, changing its internal measureGuid can break formulas, formatting or

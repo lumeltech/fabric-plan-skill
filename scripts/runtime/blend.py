@@ -1,36 +1,115 @@
 """Construct, compose and validate portable Planning blends and dimension mappings."""
 from copy import deepcopy
 from uuid import UUID
+import re
+
+
+def lookup_mapping(*, source_match, target_column, member_column, separator=None, **identity):
+    """Create a mappingTable rule; identity uses the exported lookup source fields."""
+    if not source_match or not isinstance(source_match, (list, tuple)):
+        raise ValueError('Supply ordered lookup key pairs')
+    required = [target_column, member_column]
+    for pair in source_match:
+        ids = pair.get('sourceDimensionIds')
+        if not isinstance(ids, list) or not ids:
+            raise ValueError('Resolve each lookup key to source dimensions')
+        required.extend([pair.get('mappingColumn'), *ids])
+    if not all(isinstance(v, str) and v.strip() for v in required):
+        raise ValueError('Resolve the lookup columns and dimensions')
+    if separator is not None and not isinstance(separator, str):
+        raise ValueError('Lookup separator must be a string')
+    mapping = dict(identity, sourceMatch=deepcopy(list(source_match)), targetColumn=target_column,
+                   memberColumn=member_column)
+    if separator is not None:
+        mapping['separator'] = separator
+    check_lookup_identity(mapping)
+    return dict(method='mappingTable', mapping=mapping)
+
+
+def check_lookup_identity(mapping):
+    if mapping.get('sheetType') == 'semanticModel':
+        if (not isinstance(mapping.get('tableId'), str) or not mapping['tableId'].strip()
+                or any(k in mapping for k in ('sheetId', 'visualId', 'sourceId'))):
+            raise ValueError('Semantic-model lookup needs an exact tableId and no sheet identities')
+    else:
+        if 'tableId' in mapping or not mapping.get('sheetId'):
+            raise ValueError('Resolve the portable lookup sheet identity')
+        for key in ('sheetId', 'visualId', 'sourceId'):
+            if key in mapping:
+                UUID(mapping[key])
+
+
+def source_settings(source, selected):
+    """Resolve author keys or portable measure IDs; reject ambiguous mixed input."""
+    options = {mid: {'flipSign': False} for mid in selected.values()}
+    seen = set()
+    for key, value in source.get('measureOptions', {}).items():
+        candidates = {selected[key]} if key in selected else set()
+        if key in options:
+            candidates.add(key)
+        if len(candidates) != 1 or not isinstance(value, dict):
+            raise ValueError('Unresolved or ambiguous measureOptions key or value')
+        mid, = candidates
+        if mid in seen or ('flipSign' in value and not isinstance(value['flipSign'], bool)):
+            raise ValueError('Duplicate option or invalid flipSign')
+        seen.add(mid)
+        options[mid] = deepcopy(value)
+    extra = {}
+    if 'filters' in source:
+        if not isinstance(source['filters'], dict):
+            raise ValueError('Supply the portable source filter group')
+        extra['filters'] = deepcopy(source['filters'])
+    return options, extra
+
+
+def qualified_attribute(attribute):
+    table, column = attribute.get('table'), attribute.get('column')
+    if not all(isinstance(v, str) and v.strip() for v in (table, column)):
+        raise ValueError('Resolve the source attribute table and column')
+    physical = re.escape(table) + r'\[(?:[^\]]|\]\])+\]'
+    if '~||~' in column or attribute.get('columnType') == 'Hierarchy Level':
+        if (attribute.get('columnType') != 'Hierarchy Level'
+                or not re.fullmatch(r'\[' + physical + r'\]~\|\|~' + physical, column)):
+            raise ValueError('Use the catalog hierarchy-level ID with columnType Hierarchy Level, or its qualified physical column')
+    elif '[' not in column and ']' not in column:
+        column = f'{table}[{column}]'
+    elif not re.fullmatch(physical, column):
+        raise ValueError('Attribute column must be qualified by its source table')
+    return dict(attribute, column=column)
 
 
 def planning_attribute_mapping(target_visual_id, source_visual_id, measure_id, target_dimensions,
-                               *, attribute_dimension, attribute_table, attribute_column):
+                               *, attribute_dimension, attribute_table, attribute_column,
+                               column_type=None, filters=None):
     """Group source members by their resolved semantic attribute."""
     if not all(isinstance(key, str) and key.strip() for key in (attribute_table, attribute_column)):
         raise ValueError('Resolve the attribute table and column')
-    rule = dict(method='attribute', attribute=dict(table=attribute_table, column=attribute_column))
+    attribute = dict(table=attribute_table, column=attribute_column)
+    if column_type is not None:
+        attribute['columnType'] = column_type
+    rule = dict(method='attribute', attribute=qualified_attribute(attribute))
     return _planning_mapping(target_visual_id, source_visual_id, measure_id, target_dimensions,
-                             attribute_dimension, rule)
+                             attribute_dimension, rule, filters)
 
 
 def planning_constant_mapping(target_visual_id, source_visual_id, measure_id, target_dimensions,
-                              *, constant_dimension, member):
+                              *, constant_dimension, member, filters=None):
     """Place the whole forecast on one destination member within each shared slice."""
     if not isinstance(member, str) or not member.strip():
         raise ValueError('Resolve the destination member')
     return _planning_mapping(target_visual_id, source_visual_id, measure_id, target_dimensions,
-                             constant_dimension, dict(method='constant', member=member))
+                             constant_dimension, dict(method='constant', member=member), filters)
 
 
 def planning_repeat_mapping(target_visual_id, source_visual_id, measure_id, target_dimensions,
-                            *, repeat_dimension):
+                            *, repeat_dimension, filters=None):
     """Repeat the source value over one destination dimension and match the others."""
     return _planning_mapping(target_visual_id, source_visual_id, measure_id, target_dimensions,
-                             repeat_dimension, dict(method='repeat'))
+                             repeat_dimension, dict(method='repeat'), filters)
 
 
 def planning_mapping_table(target_visual_id, source_visual_id, measure_id, target_dimensions,
-                           *, mapping_sheet_id, member_dimension, source_match, separator=''):
+                           *, mapping_sheet_id, member_dimension, source_match, separator='', filters=None):
     """Build a sheet lookup whose returned column is also the destination dimension."""
     UUID(mapping_sheet_id)
     if not isinstance(separator, str):
@@ -49,11 +128,11 @@ def planning_mapping_table(target_visual_id, source_visual_id, measure_id, targe
     lookup = dict(sheetId=mapping_sheet_id, sourceMatch=matches, separator=separator,
                   memberColumn=member_dimension, targetColumn=member_dimension)
     return _planning_mapping(target_visual_id, source_visual_id, measure_id, target_dimensions,
-                             member_dimension, dict(method='mappingTable', mapping=lookup))
+                             member_dimension, dict(method='mappingTable', mapping=lookup), filters)
 
 
 def _planning_mapping(target_visual_id, source_visual_id, measure_id, target_dimensions,
-                      mapped_dimension, member_rule):
+                      mapped_dimension, member_rule, filters=None):
     UUID(target_visual_id)
     UUID(source_visual_id)
     if not all(isinstance(key, str) and key.strip()
@@ -70,12 +149,16 @@ def _planning_mapping(target_visual_id, source_visual_id, measure_id, target_dim
         rule = member_rule if dim == mapped_dimension else {'method': 'match'}
         rules.append(dict(targetDimensionId=dim, **rule))
     source = dict(sourceVisualId=source_visual_id, dimensions=rules)
+    if filters is not None:
+        if not isinstance(filters, dict):
+            raise ValueError('Supply the portable source filter group')
+        source['filters'] = deepcopy(filters)
     return dict(targetVisualId=target_visual_id,
                 mappings=[dict(measureId=measure_id, measureType='planning', valid=True, sources=[source])])
 
 
 def planning_blend_from_visuals(name, blend_id, authored, target_visual_id, sources_by_visual,
-                                *, order, config_version=1):
+                                *, order, config_version=1, cube_catalog=None):
     """Resolve source-local measure keys and build rules in destination Rows then Columns order."""
     owners = {owner['visualId']: owner for owner in authored['identities']}
     target = owners[target_visual_id]
@@ -90,12 +173,30 @@ def planning_blend_from_visuals(name, blend_id, authored, target_visual_id, sour
 
     definitions, mappings = [], []
     for visual, source in sources_by_visual.items():
-        owner_measures = owners[visual]['measures']
+        kind = source.get('sourceType', 'planning')
+        if kind == 'planning':
+            owner_measures = owners[visual]['measures']
+        elif kind == 'cube':
+            UUID(visual)
+            cube = authored['raw'].get('cube/cube.json', {})
+            if visual not in {p['recordGuid'] for p in cube.get('cubePartitions', [])}:
+                raise ValueError('Resolve the cube partition and its measure catalog from cube/cube.json')
+            measures = {m['recordGuid'] for m in cube.get('cubePartitionMeasures', [])}
+            members = {r['cubePartitionMeasure_RefId'] for r in cube.get('cubePartitionMeasureMappings', [])
+                       if r['cubePartition_RefId'] == visual} & measures
+            owner_measures = (cube_catalog or {}).get(visual, {mid: mid for mid in members})
+            if not set(owner_measures.values()) <= members:
+                raise ValueError('Cube measure does not belong to the selected partition')
+        else:
+            raise ValueError('Unsupported blend source type')
         keys = source['measures']
         if not isinstance(keys, (list, tuple)) or not keys or not set(keys) <= owner_measures.keys():
             raise ValueError(f'Select measure keys belonging to source visual {visual}')
         selected = {key: owner_measures[key] for key in keys}
         ids = list(selected.values())
+        if kind == 'cube':
+            for mid in ids:
+                UUID(mid)
         if len(set(ids)) != len(keys) or not all(isinstance(mid, str) and mid for mid in ids):
             raise ValueError(f'Expected distinct string measure IDs for source visual {visual}')
         rules = source['rules']
@@ -104,6 +205,10 @@ def planning_blend_from_visuals(name, blend_id, authored, target_visual_id, sour
         dimensions = []
         for axis in axes:
             rule = deepcopy(rules[axis])
+            if rule['method'] == 'mappingTable':
+                check_lookup_identity(rule['mapping'])
+            if rule['method'] == 'attribute':
+                rule['attribute'] = qualified_attribute(rule['attribute'])
             if rule['method'] == 'byMeasure':
                 members = rule['measureToMember']
                 if members.keys() != selected.keys() or not all(isinstance(m, str) and m.strip() for m in members.values()):
@@ -111,9 +216,10 @@ def planning_blend_from_visuals(name, blend_id, authored, target_visual_id, sour
                 rule['measureToMember'] = {selected[key]: members[key] for key in selected}
             rule['targetDimensionId'] = axis
             dimensions.append(rule)
-        definitions.append(dict(sourceType='planning', sourceVisualId=visual, measureIds=ids,
-                                measureOptions={mid: {'flipSign': False} for mid in ids}))
-        mappings.append(dict(sourceVisualId=visual, dimensions=dimensions))
+        options, extra = source_settings(source, selected)
+        definitions.append(dict(sourceType=kind, sourceVisualId=visual, measureIds=ids,
+                                measureOptions=options))
+        mappings.append(dict(sourceVisualId=visual, dimensions=dimensions, **extra))
     return _blend_part(name, blend_id, target_visual_id, definitions, mappings, order, config_version)
 
 
@@ -137,12 +243,13 @@ def planning_blend(name, blend_id, target_visual_id, member_dimension, match_dim
         members = dict(source['measureToMember'])
         if not members or not all(isinstance(x, str) and x for pair in members.items() for x in pair):
             raise ValueError('Use string source measure IDs and resolved member names')
+        options, extra = source_settings(source, {mid: mid for mid in members})
         definitions.append(dict(sourceType='planning', sourceVisualId=visual,
                                 measureIds=list(members),
-                                measureOptions={key: {'flipSign': False} for key in members}))
+                                measureOptions=options))
         rules = [dict(targetDimensionId=member_dimension, method='byMeasure', measureToMember=members)]
         rules.extend(dict(targetDimensionId=dim, method='match') for dim in shared)
-        mappings.append(dict(sourceVisualId=visual, dimensions=rules))
+        mappings.append(dict(sourceVisualId=visual, dimensions=rules, **extra))
     return _blend_part(name, blend_id, target_visual_id, definitions, mappings, order, config_version)
 
 

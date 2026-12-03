@@ -16,8 +16,7 @@ the licence of this package covers only the package's original code and guide te
 ## xxHash
 
 - **What:** `scripts/runtime/identity.py` contains a Python translation of the seed-zero XXH3-64
-  function from xxHash v0.8.3 (`xxhash.h`). `assets/fixtures/xxh3-vectors.json` holds check values
-  for that translation.
+  function from xxHash v0.8.3 (`xxhash.h`).
 - **Licence:** BSD 2-Clause. Copyright (c) 2012-2023 Yann Collet. The licence text is reproduced
   at the top of `scripts/runtime/identity.py`.
 - **Upstream:** <https://github.com/Cyan4973/xxHash>

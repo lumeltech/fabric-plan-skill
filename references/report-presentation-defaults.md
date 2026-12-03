@@ -60,7 +60,9 @@ bundled `arial-header-metrics.json`, with exact captured size tables for the
 standard 13/14/22px runs and a scaled table for other sizes. The portable fallback
 is an authoring estimate; complex scripts and custom fonts need appropriate font
 measurement. No Windows API, external font file, prior report or chat is required
-for the fallback.
+for the fallback. The widths are Arial's: without the application-baseline profile,
+header text takes the product font, so the height there is an estimate to check in
+the rendered Plan.
 
 ```text
 python scripts/plan.py fit-planning-header --input header-fit.request.json --out candidate.json

@@ -279,6 +279,10 @@ def build(model,spec,registry=None):
     if any(k not in ref for k in needed): raise ValueError('Incomplete resolved semantic model reference')
     if not ref['url'].startswith('https://'): raise ValueError('Model URL missing or invalid')
     raw={'definition.json':{'$schema':schema('Definition'),'workloadItemName':spec['name'],'semanticModelReference':ref,'sheets':[]},'planProperties.json':plan_properties()}
+    from .application_defaults import baseline_requested
+    baseline=baseline_requested(spec)
+    # Without the profile Home visibility is the product's own; an authored Home sets it afterwards.
+    if not baseline:del raw['planProperties.json']['properties']['homeLayout']
     if spec.get('theme') is not None:
         # Plan-wide: only an explicit request names a theme.
         from .ibcs_report import set_plan_theme
@@ -297,7 +301,7 @@ def build(model,spec,registry=None):
     for spec_page in spec.get('dashboards',[]):
         from .intelligence import dashboard
         if spec_page['name'] in {s['displayName'] for s in raw['definition.json']['sheets']}: raise ValueError('Duplicate dashboard name')
-        d,r,i=dashboard(model,spec_page,owners,registry,query_fields=spec.get('queryFields',()),page_count=len(spec['dashboards']));d['order']=len(raw['definition.json']['sheets'])
+        d,r,i=dashboard(model,spec_page,owners,registry,query_fields=spec.get('queryFields',()),page_count=len(spec['dashboards']),navigator=baseline);d['order']=len(raw['definition.json']['sheets'])
         raw['definition.json']['sheets'].append(d);raw.update(r);dashboard_identities.append(i)
     from .application_defaults import embedded_planning_owners
     sheets = raw['definition.json']['sheets']
@@ -305,6 +309,10 @@ def build(model,spec,registry=None):
     for sheet in sheets:
         if sheet['recordGuid'] in embedded:
             sheet['isHidden'] = True
+    if not baseline:
+        from .application_typography import product_font
+        for name in raw:
+            if name.endswith('/properties.json'):raw[name]['properties']=product_font(raw[name]['properties'])
     return {'raw':raw,'envelope':pack(raw),'registry':registry.entries,'identities':identities,
       'dashboardIdentities':dashboard_identities,
       'evidence':{'construction':'generated','applicationComplete':False,

@@ -3,6 +3,7 @@
   "title": "Department Expense Budget",
   "prompt": "Create a 2026 expense-budget workspace by department, expense account and region. Start from prior-year USD spending with a 3% inflation assumption that managers can change, plus discretionary adjustments. Show the proposed budget, actual spend and remaining budget. Flag overspending and provide a monthly explanation field.",
   "spec": {
+    "profile": "application-baseline",
     "name": "Department Expense Budget",
     "sheets": [
       {

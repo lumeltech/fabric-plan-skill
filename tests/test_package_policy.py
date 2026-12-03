@@ -122,7 +122,12 @@ TEXT_SUFFIXES = {".md", ".json", ".py", ".yml", ".yaml", ".txt", ".cjs", ".js"}
 # chart-filter-audit) map existing callables and add no line. Discovery ties resolve in the catalog's
 # recorded order, so module ids can be renamed without reordering results, and the transport
 # reads the telemetry name from the SKILL.md front matter. No module or subcommand was added.
-RUNTIME_CEILINGS = {"modules": 76, "lines": 11397, "subcommands": 49}
+# +Blend snapshot module and guardrails ported from the agentic build.
+# +93 lines: the application-baseline profile. A spec that names it is built with the house
+# baseline exactly as before; without it, build and provision write only what the spec declares,
+# a dashboard has a navigator only on request, and product_font takes the baseline's Arial out.
+# No module or subcommand was added.
+RUNTIME_CEILINGS = {"modules": 77, "lines": 11776, "subcommands": 49}
 
 
 def cli_subcommands():

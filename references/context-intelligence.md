@@ -2,7 +2,7 @@
 
 For each chart/KPI assignment, also construct its visible ordinary visual-level filter with `runtime.chart_filters`. Read the chart visual filters guide. Hidden embedded scope and Planning Context registrations do not replace these cards.
 
-Every dashboard also keeps the mandatory baseline in the application defaults guide, including a visible Page Navigator, measure cards at All, integrated variance for baseline comparisons and source Sum for numeric Columns. For the five end-to-end business examples, read the five usecase recipes guide.
+Every dashboard keeps measure cards at All, integrated variance for baseline comparisons and source Sum for numeric Columns. With the application-baseline profile it also carries a visible Page Navigator; see the application defaults guide. For the five end-to-end business examples, read the five usecase recipes guide.
 
 ## Contents
 

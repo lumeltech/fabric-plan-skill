@@ -68,8 +68,9 @@ Native direct-link shape (partial illustration):
 }
 ```
 
-For a new direct Sum assignment the destination internal `measureGuid` is the
-decimal XXH3-64 hash of `SUM__<external-key>`. The source's `columnMeta.id` must
+For a new direct Sum assignment, `resolve-measure-binding` derives the destination
+internal `measureGuid` from the external key. Do not work it out by hand or copy
+it from another Plan. The source's `columnMeta.id` must
 match its `measureGuid`, and the owner's `manage_measures` must register it once.
 An owner-scoped OneLake column record may also omit `visualId`; if present, it
 must match the requested owner. Never pass an unscoped/mixed catalog to the helper.

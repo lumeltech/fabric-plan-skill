@@ -1,12 +1,12 @@
 # Planning sheet rollup use cases
 
-For the portable rule shapes and Values bindings, see the Blend dimension mapping guide. The cases below pair planner requests with candidate rules and expected results. Runtime expectations and open product decisions are identified separately.
+For the portable rule shapes, see the Blend dimension mapping guide. For the blend definition and its Values binding, see the blend definition construction guide. The cases below pair planner requests with candidate rules and expected results. Runtime expectations and open product decisions are identified separately.
 
 For report designs with source grains, row and time-column rules, and reconciled results, see the industry examples guide.
 
 ## Worked examples
 
-The worked cases keep the 22 case identifiers of the imported review set, and “Review” rows keep that set's independent numbering, which marked all 12 cases “Not reviewed”. Those source documents are not shipped with this skill. The synthetic ALM fixtures described in the Blend dimension mapping guide cover configuration, not the business results below; every amount remains an illustrative expectation to verify against a live plan.
+The worked cases keep the 22 case identifiers of the imported review set, and “Review” rows keep that set's independent numbering, which marked all 12 cases “Not reviewed”. Those source documents are not shipped with this skill. The synthetic ALM fixtures described in the blend definition construction guide cover configuration, not the business results below; every amount remains an illustrative expectation to verify against a live plan.
 
 | Case | Business request | Portable mapping | What to check in the result |
 | --- | --- | --- | --- |

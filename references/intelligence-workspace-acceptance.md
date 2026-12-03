@@ -30,12 +30,12 @@ workspace, present and bind it, show it on Home, and fit it to a Reading viewpor
   identities with typed metadata. Native companion records are not sheet outputs.
   Reconcile ordinary filter cards with changed chart assignments; captions alone
   do not identify a source.
-- Home is mandatory alongside rich Planning headers, measure colors and embedded
-  Intelligence dashboards. Read the application defaults guide and run
-  `check-application-defaults`. Home visibility and the authored Everyone Home
-  layout are published in the definition;
+- With the application-baseline profile, Home is required alongside rich Planning
+  headers, measure colors and embedded Intelligence dashboards. Read the
+  application defaults guide and run `check-application-defaults`. Home visibility
+  and the authored Everyone Home layout are published in the definition;
   role-specific Home content is prepared locally only. Do not silently downgrade a
-  complete application to grids or dashboards without its landing page.
+  profiled application to grids or dashboards without its landing page.
 
 ## Fit a layout to a Reading viewport
 

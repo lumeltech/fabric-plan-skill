@@ -84,7 +84,7 @@ class DashboardTrees(unittest.TestCase):
     def test_dashboard_places_a_tree_in_a_chart_slot(self):
         from runtime.planning_presentation import build_application
         from runtime.validate import require_public_schema_acceptance
-        spec = {'name': 'Tree review', 'sheets': [{'name': 'Units', 'rows': ['Region[Region]'], 'columns': ['Period[Month]'],
+        spec = {'profile': 'application-baseline', 'name': 'Tree review', 'sheets': [{'name': 'Units', 'rows': ['Region[Region]'], 'columns': ['Period[Month]'],
                 'measures': [{'key': 'units', 'label': 'Units', 'kind': 'Native', 'source': 'Metrics[Units]'}]}],
                 'dashboards': [{'name': 'Drivers', 'owner': 'Units', 'slicers': [{'field': 'Region[Region]'}], 'cards': [],
                                 'charts': [{'label': 'Units drivers', 'tree': 'decomposition',

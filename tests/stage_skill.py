@@ -4,8 +4,8 @@
     python tests/stage_skill.py --out DIR               # DIR/skills/<name>/ only
     python tests/stage_skill.py --out DIR --with-evals  # plus DIR/tests/evals/<name>*/ and its graders
 
-The skill folder holds exactly the entries package-manifest.json lists under "skill-folder": the
-instructions, guides, runtime and data an agent uses. The README, licence, manifests, unit tests,
+The skill folder holds the entries package-manifest.json lists under "skill-folder", less its
+"repository-only-assets": the instructions, guides, runtime and data an agent uses. The README, licence, manifests, unit tests,
 CI and release notes stay in this repository. The eval runner and the manual eval workflow stage
 through this tool, so an eval sees what a user would install and nothing else.
 
@@ -13,12 +13,17 @@ With --with-evals the output is a contribution tree: pass a skills-for-fabric ch
 copy the result over one. Eval specs, rubrics and graders go under tests/evals/, outside the skill
 folder, so an agent under evaluation cannot read them.
 
+SKILL.md links two shared documents under common/. A skills repository has its own common/ and
+staging leaves it alone: nothing is written there outside skills/<name>/ and tests/evals/. A
+standalone folder has none, so this repository's copy is staged beside skills/ as common/.
+
 The staged skill folder is then checked: only the listed entries, no bytecode, and no public-mirror
 forbidden literal. The literals come from the target repository's own policy file when --out holds
 one (.github/config/public-content-policy.json); otherwise only this repository's eval-harness name
 is checked. Exit 1 when the check finds anything.
 """
 import argparse
+import fnmatch
 import json
 import shutil
 import subprocess
@@ -66,19 +71,55 @@ def copy_files(names, destination, strip=""):
         shutil.copy2(ROOT / name, target)
     return len(names)
 
+def skill_files():
+    """Files of the skill folder: its listed entries, less the assets that stay in this repository.
+
+    Those are examples and fixtures that no command reads and no guide, catalog entry or SKILL.md
+    names; the manifest lists them as paths, folders (trailing slash) or glob patterns.
+    """
+    classification = manifest()["classification"]
+    kept_back = classification["repository-only-assets"]
+
+    def stays(name):
+        return any(name.startswith(entry) if entry.endswith("/") else fnmatch.fnmatchcase(name, entry)
+                   for entry in kept_back)
+
+    return [name for name in working_files(classification["skill-folder"]) if not stays(name)]
+
+
 def shared_guidance():
     return working_files(manifest()["classification"]["shared-guidance"])
 
 
+def is_skills_repository(out):
+    """True when ``out`` is a skills repository, which owns its shared guidance, not a standalone folder.
+
+    Such a repository records skill owners or already holds another skill. Its ``common/`` belongs
+    to its maintainers: staging must not write there, or a contribution would edit shared files
+    and later revert upstream changes to them for every skill.
+    """
+    out = Path(out)
+    if (out / ".github" / "skill-ownership.yml").is_file():
+        return True
+    return any(path.parent.name != skill_name() for path in (out / "skills").glob("*/SKILL.md"))
+
+
 def stage(out, with_evals=False):
-    """Write the skill folder (and its evals) under ``out`` and return the staged skill folder."""
+    """Write the skill folder (and its evals) under ``out`` and return the staged skill folder.
+
+    Only ``skills/<name>/`` and, with ``with_evals``, this skill's folders under ``tests/evals/``
+    are written into a skills repository. A standalone folder also gets this repository's copy of
+    the shared guidance as ``common/``, so the two shared links in SKILL.md resolve there.
+    """
     out = Path(out)
     name = skill_name()
+    standalone = not is_skills_repository(out)
     skill_dir = out / "skills" / name
     if skill_dir.exists():
         shutil.rmtree(skill_dir)
-    copy_files(working_files(manifest()["classification"]["skill-folder"]), skill_dir)
-    copy_files(shared_guidance(), out)
+    copy_files(skill_files(), skill_dir)
+    if standalone:
+        copy_files(shared_guidance(), out)
     if with_evals:
         evals = ROOT / "tests/evals"
         suites = sorted(p.name for p in evals.iterdir() if p.is_dir() and (p / "eval.yaml").is_file())
@@ -109,7 +150,9 @@ def check(skill_dir, literals=LOCAL_FORBIDDEN):
     ]
     paths = list(skill_dir.rglob("*"))
     shared = skill_dir.parent.parent / "common"
-    if shared.exists():
+    # The shared guidance is checked only where this tool staged it; a skills repository's own
+    # copy is its maintainers' to check.
+    if shared.exists() and not is_skills_repository(skill_dir.parent.parent):
         paths.extend(shared.rglob("*"))
     for path in sorted(p for p in paths if p.is_file()):
         root = skill_dir if path.is_relative_to(skill_dir) else skill_dir.parent.parent
@@ -136,6 +179,12 @@ def main(argv=None):
     skill_dir = stage(args.out, args.with_evals)
     files = [p for p in skill_dir.rglob("*") if p.is_file()]
     print(f"staged {len(files)} files, {sum(p.stat().st_size for p in files) / 1024:.0f} KB, as {skill_dir}")
+    if is_skills_repository(args.out):
+        print("left the repository's own common/ untouched; next there: add the skill to its plugin manifest,\n"
+              "run its manifest generator, add the ownership entry, rename the changeset fragments with the\n"
+              "pull request number, and re-measure the bundle's startup total before opening the pull request")
+    else:
+        print(f"staged the shared guidance beside it as {Path(args.out) / 'common'}")
     problems = check(skill_dir, forbidden_literals(args.out))
     for problem in problems:
         print("PROBLEM", problem, file=sys.stderr)

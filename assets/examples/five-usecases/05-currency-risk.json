@@ -3,6 +3,7 @@
   "title": "Risk Adjusted Currency Outlook",
   "prompt": "Build a 2026 sales outlook with three connected workspaces. First, let regional teams maintain monthly local-currency estimates starting from the current forecast. Second, reuse those estimates and let finance add risks, opportunities and an exchange-rate sensitivity to calculate a risk-adjusted USD outlook. Third, roll the USD results into a quarterly executive review with baseline comparisons, negative-impact flags and commentary. Changes must flow from the original inputs rather than copied values.",
   "spec": {
+    "profile": "application-baseline",
     "name": "Risk Adjusted Currency Outlook",
     "sheets": [
       {

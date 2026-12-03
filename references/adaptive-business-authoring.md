@@ -43,11 +43,8 @@ has been delivered. Compare the ledger with the full request before authoring.
 
 Apply these established defaults unless the user explicitly changes them:
 
-- Visible native Home with a business overview and navigation.
 - Rich-text Planning descriptions and a readable source-role legend; distinct
   colors for editable inputs/Forecast, formulas, Power BI and linked measures.
-- Intelligence dashboards with a text header, appropriate semantic slicers,
-  charts and the original Planning owner embedded below them.
 - Integrated variance for bar/column comparisons against a baseline, using real
   current and baseline bindings and an explicit business sign convention.
 - Complete typed formatting, current source identities, all five column
@@ -56,18 +53,22 @@ Apply these established defaults unless the user explicitly changes them:
   AverageLeaf input distribution enabled unless disabled; whole-number static
   min/max bounds, using resolved measure bounds for fractional limits.
 
-Arial, enabled Home and Intelligence dashboard coverage for every Planning sheet
-apply regardless of prompt context. The application defaults guide lists the
-complete mandatory baseline, including totals, input editability and measure-card
-defaults. Use the full application builder and completion gate: a component build
-or a successful definition save alone is incomplete.
+When the user asks for this package's house baseline, add
+`"profile": "application-baseline"` to the spec. It adds Arial on all authored
+text, a visible native Home with a business overview and navigation, and an
+Intelligence dashboard for every Planning sheet, with a text header, semantic
+slicers, charts and the Planning owner embedded below them, plus a Page Navigator.
+The application defaults guide lists the complete baseline. With the profile, use
+the full application builder and completion gate: a component build or a
+successful definition save alone is incomplete. Without it, build only the sheets,
+dashboards and Home the request describes.
 
 Do **not** carry over sample dates, growth rates, currency, salary limits, monthly
 grain, field names, selected markets, assumptions or sheet counts. In particular,
 Jan-Dec 2026, `COLUMN.ADDMONTH(-1) * 1.1`, 3% inflation, a 15% merit cap and USD belong
 to particular requests. None is a universal default. Unspecified Forecast open
 defaults remain the documented None; do not add 10% growth. A custom name or a
-different dashboard count is not a reason to lose mandatory presentation defaults.
+different dashboard count is not a reason to lose the presentation defaults above.
 
 Resolve routine presentation choices autonomously. For missing business inputs,
 consult the supplied model/context first; ask only for information that materially

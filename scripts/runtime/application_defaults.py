@@ -1,6 +1,18 @@
-"""Required presentation baseline for every new Fabric Plan application."""
+"""This package's application baseline, applied to a request that names its profile."""
 import copy
 from .home_fit import EVERYONE
+
+PROFILE='application-baseline'
+
+def baseline_requested(spec):
+    """True when a request opts in to the application baseline through its `profile`.
+
+    Without it a build writes what the request declares and nothing more: no synthesized
+    dashboard, Home, Page Navigator or font. Any other profile name is refused.
+    """
+    profile=spec.get('profile')
+    if profile not in (None,PROFILE):raise ValueError('Unknown profile: use "'+PROFILE+'" or leave it out')
+    return profile==PROFILE
 
 def embedded_planning_owners(sheets):
     """Find original Planning sheets by the grid IDs embedded on visible dashboards."""
@@ -80,10 +92,14 @@ def require_dashboard_navigators(raw):
         covered.append(sid)
     return covered
 
-def home_defaults(spec):
+def home_defaults(spec,required=True):
+    """Complete a Home request. The baseline requires a visible Home and fills its missing content;
+    without it (`required=False`) an authored Home keeps exactly the blocks it declares."""
     out=copy.deepcopy(spec);home=out.setdefault('home',{})
-    if home.get('show') is False:raise ValueError('Required Home landing page cannot be hidden')
-    home.update(show=True);home.setdefault('roleId',EVERYONE);home.setdefault('order',1)
+    if required:
+        if home.get('show') is False:raise ValueError('Required Home landing page cannot be hidden')
+        home['show']=True
+    home.setdefault('show',True);home.setdefault('roleId',EVERYONE);home.setdefault('order',1)
     blocks=home.setdefault('blocks',[]);rows=home.setdefault('rows',[])
     keys={b['key'] for b in blocks}
     def add(key,typ,title='',description=''):
@@ -91,10 +107,10 @@ def home_defaults(spec):
         while key in keys:key=base+'-'+str(n);n+=1
         keys.add(key);blocks.append({'key':key,'type':typ,'title':title,'description':description})
         rows.append({'blocks':[key]})
-    if not any(b['type']=='text' for b in blocks):
+    if required and not any(b['type']=='text' for b in blocks):
         add('application-overview','text',out['name'],'Use the Intelligence dashboards to select the relevant scope, review charts and work in the embedded planning sheets. '+
             'Planning workspaces: '+', '.join(s['name'] for s in out['sheets'])+'.')
-    if not any(b['type']=='preview-cards' for b in blocks):add('available-sheets','preview-cards')
+    if required and not any(b['type']=='preview-cards' for b in blocks):add('available-sheets','preview-cards')
     # Preserve explicitly authored blocks and layout. Fill only orphaned new blocks.
     placed={k for r in rows for k in r['blocks']}
     for b in blocks:
