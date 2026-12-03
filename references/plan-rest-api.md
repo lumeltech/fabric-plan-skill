@@ -102,6 +102,10 @@ where a Plan lives, and never build a URL from a workload or entity route.
   schema acceptance before constructing the client. Schema conflicts and gaps
   stop submission; reviewed native extensions and uncovered retained parts keep
   their existing validation treatment.
+- A saved export can fail that schema check on native parts. To create or restore
+  a Plan from one unchanged, set `reviewedSavedExport` in the destination file to
+  the `baselineSha256` that `api export` recorded for it. The payload must hash to
+  that value: any edit, or `true`, is refused, and without the setting the check runs.
 
 ## Responses and errors
 

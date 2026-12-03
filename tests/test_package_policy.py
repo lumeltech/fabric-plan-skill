@@ -20,9 +20,9 @@ PRIVATE_DETAIL = re.compile(r"/v2/powertable|x-target-visual|\bPT_WB_\d+", re.I)
 PRIVATE_SOURCE_DETAIL = re.compile(
     r"ap-(?:core|web-client)/|(?<![\w.])[\w./-]+\.tsx?:\d+(?:[-,]\d+)*", re.I
 )
-# Names of the product's internal services and components. Each is spelled in two pieces so
-# this file does not match its own rule.
-INTERNAL_SERVICE = re.compile("|".join(("Jet" "Stream", "EPM" "Backend", "Xmla" "Client")), re.I)
+# Names of the product's internal services, components and feature switches. Each is spelled in
+# two pieces so this file does not match its own rule.
+INTERNAL_SERVICE = re.compile("|".join(("Jet" "Stream", "EPM" "Backend", "Xmla" "Client", "Pln" "_Core_")), re.I)
 TEXT_SUFFIXES = {".md", ".json", ".py", ".yml", ".yaml", ".txt", ".cjs", ".js"}
 # Baseline after the chart-style AI-schema opt-in and removal of six unreachable/test-only
 # helpers: bridge reconciliation, column-config reconciliation, a negative-variance fixture,
@@ -127,7 +127,10 @@ TEXT_SUFFIXES = {".md", ".json", ".py", ".yml", ".yaml", ".txt", ".cjs", ".js"}
 # baseline exactly as before; without it, build and provision write only what the spec declares,
 # a dashboard has a navigator only on request, and product_font takes the baseline's Arial out.
 # No module or subcommand was added.
-RUNTIME_CEILINGS = {"modules": 77, "lines": 11776, "subcommands": 49}
+# +3 over that ceiling (+40 lines in all): the api command's destination checks in the transport,
+# validate_destination, model_reference_guard and reject_duplicate_plan_name, so a create or update
+# with a malformed destination, the wrong semantic model or an existing Plan name is refused first.
+RUNTIME_CEILINGS = {"modules": 77, "lines": 11779, "subcommands": 49}
 
 
 def cli_subcommands():

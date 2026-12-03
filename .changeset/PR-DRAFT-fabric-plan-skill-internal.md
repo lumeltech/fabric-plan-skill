@@ -57,14 +57,20 @@ audience: internal
   resolve in the catalog's `tieOrder`, so the rename changed no ranking. `discover` returns the top
   3 matches unless `--limit N` or `--all` asks for more. A test keeps the `SKILL.md` guide menu,
   the catalog and `references/` in step.
-- **Guides run commands, not Python.** `construct-native` gains fourteen kinds (`blend-from-visuals`,
+- **Guides run commands, not Python.** `construct-native` gains seventeen kinds (`blend-from-visuals`,
   `attribute-refs`, `dimension-hash`, `home-layout`, `query-fields`, `visual-type`, `chart-theme`,
   `plan-theme`, `chart-style`, `chart-filter-audit`, `consumer-audit`, `import-bindings`,
-  `arial-fonts` and `sql-table`), and an `--authored` option that passes the build's
-  `construction.json` to a kind that reads it. No guide shows Python to write any more, and every
-  catalog action names a command. `runtime.sql_definition.read_sql_project` still has no command,
-  because it needs a live client. The dimension hashing guide gives the `dimension-hash` request
-  and its input rules, not the derivation.
+  `arial-fonts`, `sql-table`, `blend-snapshot-merge`, `definition-patch` and `lookup-mapping`), and
+  an `--authored` option that passes the build's `construction.json` to a kind that reads it.
+  `blend-from-visuals` also takes a `cube_catalog`. No guide shows Python to write any more, a test
+  refuses a call into the runtime in a code block of any language, and every catalog action names a
+  command. `runtime.sql_definition.read_sql_project` still has no command, because it needs a live
+  client. The dimension hashing guide gives the `dimension-hash` request and its input rules, not
+  the derivation.
+- **A saved export is re-sent unchanged only by its hash.** `api create` and `api update` skip the
+  public-schema check only when the destination's `reviewedSavedExport` is the `baselineSha256`
+  that `api export` recorded for the exact payload; any other value is refused, and without it the
+  check runs. The policy test also refuses the product's internal feature-switch names.
 - **Evals carry three layers.** Every stimulus in the smoke, full and connected specs has the Layer
   0 graders, a `tool-calls` grader and a `program` verifier. The full eval has 14 stimuli, one per
   capability group, including a three-turn build and a two-turn formula repair. Fifteen of the

@@ -106,11 +106,20 @@ class SkillReferences(unittest.TestCase):
     def test_guides_run_commands_instead_of_showing_python_to_write(self):
         # An agent told to import the runtime writes code that costs tokens and breaks when a
         # signature changes. A guide names the command that does the work; requests are JSON.
+        # A call into the runtime is refused in a code block of any language, not only python.
+        import ast
+
+        names = {node.name for path in (ROOT / "scripts/runtime").glob("*.py")
+                 for node in ast.parse(path.read_text(encoding="utf-8")).body
+                 if isinstance(node, ast.FunctionDef) and not node.name.startswith("_")}
+        runtime_call = re.compile(r"(?<![\w$-])(?:" + "|".join(sorted(map(re.escape, names), key=len, reverse=True)) + r")\s*\(")
         for guide in sorted((ROOT / "references").glob("*.md")):
             text = guide.read_text(encoding="utf-8")
             with self.subTest(guide=guide.name):
                 self.assertNotRegex(text, r"(?m)^```(?:python|py)\b")
                 self.assertNotRegex(text, r"(?m)^\s*(?:from runtime\b|import runtime\b)")
+                for block in re.findall(r"(?ms)^```[^\n]*\n(.*?)^```", text):
+                    self.assertNotRegex(block, runtime_call)
 
     def test_all_markdown_guides_are_one_hop_from_skill(self):
         guides = set((ROOT / "references").rglob("*.md"))

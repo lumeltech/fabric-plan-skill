@@ -993,6 +993,33 @@
       "symbols": [
         "runtime.blend.planning_repeat_mapping"
       ]
+    },
+    "blend-snapshot-merge": {
+      "phase": "local",
+      "description": "Merge complete replacement Blend definitions and mappings into an exported snapshot by identity, keeping every unrelated record.",
+      "inputs": "The exported connectedPlanning/blend.json and schema-version-1 edits that hold complete replacement records.",
+      "command": "python scripts/plan.py construct-native blend-snapshot-merge --input merge.request.json --out blend.json",
+      "symbols": [
+        "runtime.blend_snapshot.merge_snapshot"
+      ]
+    },
+    "definition-patch": {
+      "phase": "local",
+      "description": "Replace only the named complete parts of an exported definition envelope and refuse a stale baseline; every other part keeps its bytes.",
+      "inputs": "The exported envelope, the replacement parts by path, and each replaced part's hash from plan.py decode.",
+      "command": "python scripts/plan.py construct-native definition-patch --input patch.request.json --out candidate.json",
+      "symbols": [
+        "runtime.codec.patch"
+      ]
+    },
+    "lookup-mapping": {
+      "phase": "local",
+      "description": "Construct a Blend mapping-table rule that looks destination members up in a semantic-model, Planning or PowerTable table.",
+      "inputs": "The lookup source identity (sheetType and tableId, or the portable sheet, visual and source IDs), ordered key pairs, target and member columns and an optional separator.",
+      "command": "python scripts/plan.py construct-native lookup-mapping --input lookup.request.json --out rule.json",
+      "symbols": [
+        "runtime.blend.lookup_mapping"
+      ]
     }
   },
   "modules": [
@@ -3066,7 +3093,10 @@
         "planning-constant-mapping",
         "planning-attribute-mapping",
         "planning-mapping-table",
-        "planning-repeat-mapping"
+        "planning-repeat-mapping",
+        "blend-snapshot-merge",
+        "definition-patch",
+        "lookup-mapping"
       ],
       "aliases": [
         "blend dimension mapping",

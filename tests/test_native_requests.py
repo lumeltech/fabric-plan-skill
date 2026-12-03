@@ -248,5 +248,79 @@ def load_round_trip(value):
         return load(Path(folder) / 'value.json')
 
 
+class BlendSnapshotRequestKinds(unittest.TestCase):
+    """The snapshot guide's merge, patch and lookup steps, and cube catalogs, run as commands."""
+
+    def setUp(self):
+        from uuid import UUID
+        self.target, self.source, self.sheet, self.partition, self.cube_measure = [str(UUID(int=n)) for n in range(1, 6)]
+        path = f'sheets/{self.sheet}/visuals/{self.target}/properties.json'
+        self.app = {'identities': [dict(visualId=self.target, sheetId=self.sheet),
+                                   dict(visualId=self.source, measures={'units': '11'})],
+                    'raw': {path: {'properties': {'pivotAssignments': [dict(id='channel', bucketId='rows')]}}}}
+        self.sources = {self.source: dict(measures=['units'], rules={'channel': {'method': 'match'}})}
+
+    def test_lookup_mapping_returns_the_rule_for_one_destination_dimension(self):
+        pairs = [{'mappingColumn': 'Employee Key', 'sourceDimensionIds': ['employee']}]
+        rule = construct('lookup-mapping', {'sheetType': 'semanticModel', 'tableId': 'Employee Mapping',
+                                            'source_match': pairs, 'target_column': 'channel',
+                                            'member_column': 'Sales Channel', 'separator': '|'})
+        self.assertEqual(rule, {'method': 'mappingTable', 'mapping': {
+            'sheetType': 'semanticModel', 'tableId': 'Employee Mapping', 'sourceMatch': pairs,
+            'targetColumn': 'channel', 'memberColumn': 'Sales Channel', 'separator': '|'}})
+        with self.assertRaisesRegex(ValueError, 'no sheet identities'):
+            construct('lookup-mapping', {'sheetType': 'semanticModel', 'tableId': 'Employee Mapping',
+                                         'sheetId': self.sheet, 'source_match': pairs,
+                                         'target_column': 'channel', 'member_column': 'Sales Channel'})
+
+    def test_snapshot_merge_replaces_the_edited_mapping_and_keeps_the_rest(self):
+        from copy import deepcopy
+        from runtime.blend import planning_blend_from_visuals
+        from runtime.blend_snapshot import merge_snapshot
+
+        existing = planning_blend_from_visuals('Units', 'bm_units', self.app, self.target, self.sources, order=0)[0]
+        edited = deepcopy(existing['dimensionMappings'][0]['mappings'][0])
+        edited['sources'][0]['dimensions'][0]['method'] = 'repeat'
+        edits = dict(schemaVersion=1, blendMeasures=[],
+                     dimensionMappings=[dict(targetVisualId=self.target, mappings=[edited])])
+        merged = construct('blend-snapshot-merge', {'existing': existing, 'edits': edits})
+        self.assertEqual(merged, load_round_trip(merge_snapshot(existing, edits)))
+        self.assertEqual(merged['blendMeasures'], load_round_trip(existing['blendMeasures']))
+        self.assertEqual(merged['dimensionMappings'][0]['mappings'][0]['sources'][0]['dimensions'][0]['method'], 'repeat')
+
+    def test_definition_patch_replaces_one_part_and_refuses_a_stale_hash(self):
+        from runtime.codec import parts, sha, unpack
+
+        envelope = build_application(load(ROOT / 'assets/fixtures/model.json'),
+                                     load(ROOT / 'assets/fixtures/finance-spec.json'))['envelope']
+        before = parts(envelope)
+        changed = unpack(envelope)['planProperties.json']
+        changed['properties']['workloadLevelVariables'] = [{'name': 'patched by test'}]
+        request = {'envelope': envelope, 'changes': {'planProperties.json': changed},
+                   'expected_hashes': {'planProperties.json': sha(before['planProperties.json'])}}
+        patched = construct('definition-patch', request)
+        self.assertEqual(unpack(patched)['planProperties.json']['properties']['workloadLevelVariables'],
+                         [{'name': 'patched by test'}])
+        after = parts(patched)
+        self.assertEqual({k: v for k, v in after.items() if k != 'planProperties.json'},
+                         {k: v for k, v in before.items() if k != 'planProperties.json'})
+        request['expected_hashes'] = {'planProperties.json': 'not-the-exported-hash'}
+        with self.assertRaisesRegex(ValueError, 'Stale baseline'):
+            construct('definition-patch', request)
+
+    def test_blend_from_visuals_passes_a_cube_catalog_through(self):
+        self.app['raw']['cube/cube.json'] = dict(
+            cubePartitions=[dict(recordGuid=self.partition)], cubePartitionMeasures=[dict(recordGuid=self.cube_measure)],
+            cubePartitionMeasureMappings=[dict(cubePartition_RefId=self.partition,
+                                               cubePartitionMeasure_RefId=self.cube_measure)])
+        self.sources[self.partition] = dict(sourceType='cube', measures=[self.cube_measure], rules={
+            'channel': dict(method='byMeasure', measureToMember={self.cube_measure: 'Stores'})})
+        request = {'name': 'Units', 'blend_id': 'bm_units', 'target_visual_id': self.target,
+                   'sources_by_visual': self.sources, 'order': 0,
+                   'cube_catalog': {self.partition: {'foreign': self.target}}}
+        with self.assertRaisesRegex(ValueError, 'does not belong to the selected partition'):
+            construct('blend-from-visuals', request, authored=self.app)
+
+
 if __name__ == '__main__':
     unittest.main()

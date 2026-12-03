@@ -217,6 +217,19 @@ class PlanGuardTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing PowerTable companion"):
             validate_plan(raw)
 
+    def test_blank_powertable_sheet_is_refused(self):
+        raw = built()["raw"]
+        raw["definition.json"]["sheets"].append({
+            "recordGuid": "blank-power-table",
+            "displayName": "Blank Master",
+            "sheetType": "POWERTABLE",
+            "isHidden": False,
+            "workloadItemEntityVisuals": [],
+        })
+        raw["sheets/blank-power-table/sheet.json"] = {"properties": {}}
+        with self.assertRaisesRegex(ValueError, "configured source visual"):
+            validate_plan(raw)
+
     def test_embedded_visual_without_source_owner_is_refused(self):
         raw = built()["raw"]
         sheet, _, _ = planning_visual(raw)
@@ -429,6 +442,54 @@ class TransportGuardTests(unittest.TestCase):
                 raise AssertionError("Missing baseline reached the transport")
         with self.assertRaisesRegex(ValueError, "Update requires the reviewed definition hash"):
             plan_operation(NoRequest(), "w", "update", "p", definition={})
+
+
+class DestinationAndModelGuardTests(unittest.TestCase):
+    """The api command's preflight guards refuse each malformed destination before any request."""
+
+    BASE = {"apiBase": "https://api.fabric.microsoft.com/v1", "tokenEnvironment": "TEST_TOKEN", "workspaceId": "w"}
+
+    def test_destination_must_be_an_object_with_its_api_base_and_token_variable(self):
+        from runtime.transport import validate_destination
+
+        for config, message in (
+                (["not", "an", "object"], "must be a JSON object"),
+                ({**self.BASE, "apiBase": None}, "needs apiBase"),
+                ({**self.BASE, "tokenEnvironment": "  "}, "needs tokenEnvironment")):
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                validate_destination(config, "list")
+        self.assertIsNone(validate_destination(dict(self.BASE), "list"))
+
+    def test_model_guard_needs_the_definition_and_its_model_reference(self):
+        from runtime.transport import model_reference_guard
+
+        expected = {"modelReference": {"semanticModelId": "model-a"}}
+        for raw, message in (
+                ("not a definition", "no definition.json part"),
+                ({"definition.json": {}}, "no semanticModelReference")):
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                model_reference_guard(raw, expected)
+
+    def test_model_guard_accepts_the_named_model_and_ignores_unset_keys(self):
+        from runtime.transport import model_reference_guard
+
+        raw = {"definition.json": {"semanticModelReference": {
+            "semanticModelId": "model-a", "semanticModelWorkspaceId": "w-a", "semanticModelName": "Model A"}}}
+        # Only the keys the destination states are compared; an empty or absent key is no constraint.
+        self.assertIsNone(model_reference_guard(raw, {"modelReference": {
+            "semanticModelId": "model-a", "semanticModelWorkspaceId": "", "semanticModelName": None}}))
+        self.assertIsNone(model_reference_guard(raw, {}))
+
+    def test_create_refuses_an_empty_display_name_before_listing_plans(self):
+        from runtime.transport import reject_duplicate_plan_name
+
+        class NoListing:
+            def paged(self, route):
+                raise AssertionError("listed Plans for an empty name")
+
+        for name in (None, "", "   "):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "non-empty display name"):
+                reject_duplicate_plan_name(NoListing(), "w", name)
 
 
 if __name__ == "__main__":

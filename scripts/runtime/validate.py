@@ -118,6 +118,9 @@ def check_powertable_parts(raw,prefix):
     source=raw[prefix+'source.json'].get('source')
     if not isinstance(source,dict) or not isinstance(source.get('recordGuid'),str) or not source['recordGuid']:
         raise ValueError('PowerTable source record identity required')
+    for key in ('schemaName','tableName','dbName','dbHost','connectionId'):
+        if not isinstance(source.get(key),str) or not source[key].strip():
+            raise ValueError('PowerTable source requires '+key)
     source_id=source['recordGuid']
     columns=raw[prefix+'columnConfigs.json'].get('columnConfigs')
     if not isinstance(columns,list) or not columns: raise ValueError('PowerTable requires configured columns')
@@ -246,6 +249,8 @@ def validate_plan(raw):
         if sid in seen: raise ValueError('Duplicate sheet')
         seen.add(sid)
         if base+'sheet.json' not in raw: raise ValueError('Missing sheet companion')
+        if s.get('sheetType')=='POWERTABLE' and not s.get('workloadItemEntityVisuals'):
+            raise ValueError('PowerTable sheet requires a configured source visual')
         for v in s.get('workloadItemEntityVisuals',[]):
             vid=v['visualId']
             if v.get('isEmbedded'): continue

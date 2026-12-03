@@ -521,10 +521,10 @@ def validate_blend_references(raw):
     }
 
 
-def blend_application(authored, name, blend_id, target_visual_id, sources_by_visual, *, order, config_version=1):
+def blend_application(authored, name, blend_id, target_visual_id, sources_by_visual, *, order, config_version=1, cube_catalog=None):
     """Build one blend from the authored application and compose it, returning all three results."""
     part, assignment = planning_blend_from_visuals(name, blend_id, authored, target_visual_id, sources_by_visual,
-                                                   order=order, config_version=config_version)
+                                                   order=order, config_version=config_version, cube_catalog=cube_catalog)
     return {'part': part, 'assignment': assignment, 'construction': compose_planning_blend(authored, part, assignment)}
 
 
