@@ -80,6 +80,6 @@ aggregation differs from the hash prefix that originally created it.
 For brownfield Plans saved with legacy `min`, `max` or `avg` aliases,
 `repair-planning-properties` converts `aggregationType` to `minimum`, `maximum`
 or `average` while keeping the existing `measureGuid` and formula references intact.
-`registered_measure` preserves that current identity when reusing a Native
+`construct-native registered-measure` preserves that current identity when reusing a Native
 column in another visual. From Sheets and InfoBridge keep their own contracts;
 this default does not reclassify their origins as Power BI.

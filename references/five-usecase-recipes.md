@@ -153,7 +153,7 @@ export before continuing. Do not blindly replay a whole deployment.
 | Feature | Guide | Execution used by the recipe |
 |---|---|---|
 | Complete business flow | This guide | `usecase show/build`; `runtime.usecases`; `api create` to publish |
-| Exact model and source binding | the measure source bindings guide | `resolve-measure-binding`; `registered_measure` |
+| Exact model and source binding | the measure source bindings guide | `resolve-measure-binding`; `construct-native registered-measure` |
 | Inputs, AverageLeaf and whole static bounds | the numeric input constraints guide | Numeric/Forecast constructors, hidden bound formulas |
 | Forecast and time-axis grain | the forecast authoring guide | `construct.planning`; native Forecast records |
 | From Sheets, commentary, variance | no bundled guide; `forecast-repair` | `resolve-measure-binding`; `runtime.forecast_review` library; formula/input factories |

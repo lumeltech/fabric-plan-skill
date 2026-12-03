@@ -112,8 +112,8 @@ not proof that this is the only possible cause.
 For new ALM construction, provide `connectionName`, `workspaceName` and
 `dbDisplayName` on the resolved connection input, alongside connectionId, dbHost,
 dbName, artifactId and workspaceId. `configured_table` includes these in its
-source part and rejects missing labels. `existing_source` creates only a smaller
-source request; that request alone is not a complete configured grid.
+source part and rejects missing labels. `construct-native powertable-source` creates only a
+smaller source request; that request alone is not a complete configured grid.
 
 `runtime.powertable_config.enrich_source(source, connection, workspace, database)`
 accepts current API record objects (`id`, `displayName`) and rejects identity

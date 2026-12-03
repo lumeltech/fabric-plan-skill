@@ -43,8 +43,8 @@ written. A style that names them fails the build.
 
 ## Check and report
 
-1. After building, `data_labels(properties)` reads the store slice;
-   `runtime.ibcs_charts.describe(properties)` reports it, plus the styled fields a theme change strips,
+1. After building, `construct-native chart-describe` with `{"properties": <the chart's properties>}`
+   reports the data-label store slice under `dataLabels`, plus the styled fields a theme change strips,
    under `labelThemeFields`.
 2. After an authorized update, export the Plan and compare the chart's `hiddenProperties_!!!_dataLabel`
    entry by entry (`default` and each measure's field name).

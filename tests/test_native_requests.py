@@ -321,6 +321,73 @@ class BlendSnapshotRequestKinds(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'does not belong to the selected partition'):
             construct('blend-from-visuals', request, authored=self.app)
 
+    def test_snapshot_preflight_readback_and_stage_checks_run_as_commands(self):
+        from copy import deepcopy
+        from runtime.blend import planning_blend_from_visuals
+        from runtime.blend_snapshot import PATH
+
+        part = planning_blend_from_visuals('Units', 'bm_units', self.app, self.target, self.sources, order=0)[0]
+        self.assertEqual(construct('blend-snapshot-check', {'part': part}), {'passed': True})
+        rule = part['dimensionMappings'][0]['mappings'][0]['sources'][0]['dimensions'][0]
+        rule.update(method='attribute', attribute=dict(table='Month', column='[Month[Calendar]]~||~Month[Quarter]'))
+        with self.assertRaisesRegex(ValueError, 'Blend attribute'):
+            construct('blend-snapshot-check', {'part': part})
+        self.assertEqual(construct('blend-snapshot-check', {'part': part, 'baseline': deepcopy(part)}), {'passed': True})
+
+        saved = deepcopy(part)
+        for source in saved['blendMeasures'][0]['sources']:
+            source['sourceType'] = {'planning': 10, 'cube': 20}[source['sourceType']]
+        self.assertEqual(construct('blend-snapshot-verify', {'expected': {PATH: part}, 'actual': {PATH: saved}}),
+                         {'definitions': 1, 'targets': 1, 'mappings': 1})
+        self.assertFalse(construct('blend-snapshot-verify', {'expected': {}, 'actual': {PATH: part}})['compared'])
+        saved['dimensionMappings'][0]['mappings'][0]['valid'] = not saved['dimensionMappings'][0]['mappings'][0]['valid']
+        with self.assertRaisesRegex(ValueError, 'readback differs'):
+            construct('blend-snapshot-verify', {'expected': {PATH: part}, 'actual': {PATH: saved}})
+
+        self.assertEqual(construct('blend-stage-check', {'result': {'body': {}}}), {'passed': True})
+        with self.assertRaisesRegex(ValueError, 'Partial ALM result for Plan plan-1: blendImportFailed'):
+            construct('blend-stage-check', {'result': {'body': {'jobResult': {'blendImportFailed': True}}},
+                                            'plan': 'plan-1'})
+
+
+class ReviewAndBindingKinds(unittest.TestCase):
+    """Chart description, the recipe catalog, native capture audits and registered measures run as commands."""
+
+    def test_chart_describe_and_recipe_catalog(self):
+        properties = {'chartType': 'STACKED_COLUMN_VERTICAL', 'visualState': {'chartType': 'STACKED_COLUMN_VERTICAL'},
+                      'pivotAssignments': [{'bucketId': 'AC', 'name': 'Actual'}]}
+        described = construct('chart-describe', {'properties': properties})
+        self.assertEqual((described['chartType'], described['theme'], described['buckets']),
+                         ('STACKED_COLUMN_VERTICAL', 'plan', {'AC': ['Actual']}))
+        self.assertIn('C01', described['recipes'])
+        catalog = construct('chart-recipes', {})
+        self.assertEqual(catalog['C01']['requiredBuckets']['STACKED_COLUMN_VERTICAL'], ['axis', 'AC', 'PL', 'FC', 'stack'])
+
+    def test_native_capture_audit_refuses_label_only_measures(self):
+        page = {'payload': {'visuals': [{'id': '7', 'properties': {'properties': {
+            'visualState': {'manage_measures': [{'id': '22'}]}}}}]}}
+        capture = {'bookmarkVisualMeta': {'7': {'manage_measures': [{'label': 'Revenue'}]}}}
+        with self.assertRaisesRegex(ValueError, 'native measure IDs'):
+            construct('native-capture-audit', {'capture': capture, 'page': page})
+        capture['bookmarkVisualMeta']['7']['manage_measures'][0]['id'] = '22'
+        self.assertEqual(construct('native-capture-audit', {'capture': capture, 'page': page})['identityCheck'], 'passed')
+
+    def test_registered_measure_resolves_a_sheet_output_by_origin(self):
+        from runtime.measure_bindings import resolve_measure
+
+        record = load(ROOT / 'assets/fixtures/onelake-linked-values.json')['sourceRecord']
+        record['columnMeta']['measure_type'] = {'DataInput': {}}
+        properties = {'pivotAssignments': [], 'visualState': {
+            'manage_measures': [{'id': record['measureGuid']}], 'rowDimensions': [], 'columnDimensions': []}}
+        owner = {'visualId': '1', 'name': 'Planning 1', 'columns': [record], 'properties': properties}
+        direct = resolve_measure({'sourceType': 'Visual', 'visualId': '1', 'sourceMeasureGuid': record['measureGuid']},
+                                 sheets=[owner])
+        request = {'properties': properties, 'record': record, 'visual_id': '1', 'sheet_name': 'Planning 1', 'model': {}}
+        self.assertEqual(construct('registered-measure', request), load_round_trip(direct))
+        # A record that names another owner visual is refused, never re-homed.
+        with self.assertRaises(ValueError):
+            construct('registered-measure', dict(request, record={**record, 'visualId': '2'}))
+
 
 if __name__ == '__main__':
     unittest.main()

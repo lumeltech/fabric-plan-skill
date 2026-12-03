@@ -61,17 +61,27 @@ audience: internal
   resolve in the catalog's `tieOrder`, so the rename changed no ranking. `discover` returns the top
   3 matches unless `--limit N` or `--all` asks for more. A test keeps the `SKILL.md` guide menu,
   the catalog and `references/` in step.
-- **Guides run commands, not Python.** `construct-native` gains seventeen kinds (`blend-from-visuals`,
-  `attribute-refs`, `dimension-hash`, `home-layout`, `query-fields`, `visual-type`, `chart-theme`,
-  `plan-theme`, `chart-style`, `chart-filter-audit`, `consumer-audit`, `import-bindings`,
-  `arial-fonts`, `sql-table`, `blend-snapshot-merge`, `definition-patch` and `lookup-mapping`), and
-  an `--authored` option that passes the build's `construction.json` to a kind that reads it.
+- **Guides run commands, not Python.** `construct-native` gains twenty-four kinds
+  (`blend-from-visuals`, `attribute-refs`, `dimension-hash`, `home-layout`, `query-fields`,
+  `visual-type`, `chart-theme`, `plan-theme`, `chart-style`, `chart-filter-audit`, `consumer-audit`,
+  `import-bindings`, `arial-fonts`, `sql-table`, `blend-snapshot-merge`, `definition-patch`,
+  `lookup-mapping`, `blend-snapshot-check`, `blend-snapshot-verify`, `blend-stage-check`,
+  `chart-describe`, `chart-recipes`, `native-capture-audit` and `registered-measure`), and an
+  `--authored` option that passes the build's `construction.json` to a kind that reads it.
   `blend-from-visuals` also takes a `cube_catalog`, and `reference --rows <text>` prints only the
   matching rows of a long worked-case table. No guide shows Python to write any more, a test
   refuses a call into the runtime in a code block of any language, and every catalog action names a
-  command. `runtime.sql_definition.read_sql_project` still has no command, because it needs a live
-  client. The dimension hashing guide gives the `dimension-hash` request and its input rules, not
+  command. The dimension hashing guide gives the `dimension-hash` request and its input rules, not
   the derivation.
+- **SQL schema discovery is a command.** `api sql-definition` reads a Fabric SQL database's project
+  through the public `getDefinition` route with the destination's token, and with `--schema` and
+  `--table` saves that table's parsed physical columns instead. It is read only. The capability gaps ledger
+  no longer lists SQL schema discovery.
+- **Every runtime function is reached from a command.** The blend snapshot preflight, readback and
+  stage checks, the chart description and recipe catalog, the native capture audit and the
+  registered-measure resolver, which only tests reached before, now have the kinds above.
+  `powertable_factory.existing_source`, an alias of the `powertable-source` kind, is removed. A test
+  refuses a runtime name in the routing catalog or the gaps ledger that no longer exists.
 - **A saved export is re-sent unchanged only by its hash.** `api create` and `api update` skip the
   public-schema check only when the destination's `reviewedSavedExport` is the `baselineSha256`
   that `api export` recorded for the exact payload; any other value is refused, and without it the

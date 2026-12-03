@@ -87,10 +87,10 @@ def build_parser():
         ('bind-bridge-outputs','Rebind InfoBridge query outputs to current Planning identities; local candidate')):
         bm=sp.add_parser(command,help=bm_help)
         bm.add_argument('--input',required=True);bm.add_argument('--out',required=True)
-    api=sp.add_parser('api',help='Call one public Fabric Plan route; export/list/get read, create/update write; blank create, rename and delete belong to plan-cli'); api.add_argument('action',choices=['export','create','update','list','get']); api.add_argument('--config',required=True); api.add_argument('--payload'); api.add_argument('--run',required=True); api.add_argument('--label',required=True)
+    api=sp.add_parser('api',help="Call one public Fabric route: Plan export/list/get read and create/update write, and sql-definition reads a SQL database's project; blank create, rename and delete belong to plan-cli"); api.add_argument('action',choices=['export','create','update','list','get','sql-definition']); api.add_argument('--config',required=True); api.add_argument('--payload'); api.add_argument('--run',required=True); api.add_argument('--label',required=True); api.add_argument('--database',help='SQL database item ID, for sql-definition'); api.add_argument('--schema',help="with --table, save that table's parsed physical columns"); api.add_argument('--table')
     w=sp.add_parser('provision',help='Create or resume a Plan from config, model and spec; writes only to the named destination'); w.add_argument('--config',required=True); w.add_argument('--model',required=True); w.add_argument('--spec',required=True); w.add_argument('--run',required=True)
     ps=sp.add_parser('prepare-scope',help='Map a spec onto supported features with retained scope and per-feature coverage');ps.add_argument('--spec',required=True);ps.add_argument('--model');ps.add_argument('--out',required=True)
-    cb=sp.add_parser('construct-native',help='Build one native source object, such as an anchor, rule or navigator, from a request'); cb.add_argument('action',choices=['anchor','number-parameter','input','formula','cube-settings','rule','weighted-rule','powertable-source','powertable-rows','navigator','dimension-mapping','table-column','bridge-consumer','contribution','embedded-planning','planning-blend','attribute-mapping','constant-mapping','repeat-mapping','mapping-table','blend-from-visuals','attribute-refs','dimension-hash','home-layout','query-fields','visual-type','chart-theme','plan-theme','chart-style','chart-filter-audit','consumer-audit','import-bindings','arial-fonts','sql-table','blend-snapshot-merge','definition-patch','lookup-mapping']); cb.add_argument('--input',required=True); cb.add_argument('--out',required=True)
+    cb=sp.add_parser('construct-native',help='Build one native source object, such as an anchor, rule or navigator, from a request'); cb.add_argument('action',choices=['anchor','number-parameter','input','formula','cube-settings','rule','weighted-rule','powertable-source','powertable-rows','navigator','dimension-mapping','table-column','bridge-consumer','contribution','embedded-planning','planning-blend','attribute-mapping','constant-mapping','repeat-mapping','mapping-table','blend-from-visuals','attribute-refs','dimension-hash','home-layout','query-fields','visual-type','chart-theme','plan-theme','chart-style','chart-filter-audit','consumer-audit','import-bindings','arial-fonts','sql-table','blend-snapshot-merge','definition-patch','lookup-mapping','blend-snapshot-check','blend-snapshot-verify','blend-stage-check','chart-describe','chart-recipes','native-capture-audit','registered-measure']); cb.add_argument('--input',required=True); cb.add_argument('--out',required=True)
     cb.add_argument('--authored',help='construction.json from build, passed to a kind that reads the authored application')
     for command,ti_help in (
         ('check-formula-syntax','Report native comparison-equality defects in a formula; runtime validation not run'),
@@ -345,7 +345,7 @@ def main():
     elif args.cmd=='construct-native':
         from runtime import input_factories,rule_factories,powertable_factory,navigator_api,dimension_mapping,table_columns,connected_components,page_parameters,anchor_measures,blend
         from runtime import attribute_formulas,dimension_hash,home_fit,consumer_bindings,intelligence,ibcs_charts,ibcs_report,chart_styling,chart_filters,application_typography,sql_definition
-        from runtime import blend_snapshot,codec
+        from runtime import blend_snapshot,codec,reference_views,measure_bindings
         from runtime.cube_contract import multi_dimension_settings
         factories={'anchor':anchor_measures.apply_anchors,'number-parameter':page_parameters.number_parameter,'input':input_factories.input_create,'formula':input_factories.formula_create,'rule':rule_factories.new_rule,'weighted-rule':rule_factories.measure_weighted_rule,
           'powertable-source':powertable_factory.source_request,'powertable-rows':powertable_factory.row_save,'navigator':navigator_api.state,
@@ -362,11 +362,19 @@ def main():
           'chart-style':chart_styling.apply_chart_style,'chart-filter-audit':chart_filters.audit_chart_filters,
           'consumer-audit':consumer_bindings.audit_visual_consumers,'import-bindings':consumer_bindings.restore_import_bindings,
           'arial-fonts':application_typography.normalize_arial,'sql-table':sql_definition.physical_table,
-          'blend-snapshot-merge':blend_snapshot.merge_snapshot,'definition-patch':codec.patch,'lookup-mapping':blend.lookup_mapping}
+          'blend-snapshot-merge':blend_snapshot.merge_snapshot,'definition-patch':codec.patch,'lookup-mapping':blend.lookup_mapping,
+          'blend-snapshot-check':blend_snapshot.check_authored,'blend-snapshot-verify':blend_snapshot.verify_snapshot,
+          'blend-stage-check':blend_snapshot.require_stage_success,'chart-describe':ibcs_charts.describe,
+          'chart-recipes':ibcs_charts.recipes,'native-capture-audit':reference_views.audit_native_capture,
+          'registered-measure':measure_bindings.registered_measure}
         request=load(args.input)
         if args.authored:request['authored']=load(args.authored)
         result=factories[args.action](**request)
         if args.action=='import-bindings':result={'properties':result[0],'changes':result[1]}
+        # The two checks raise on a failure and return nothing when they pass.
+        if args.action in ('blend-snapshot-check','blend-stage-check'):result={'passed':True}
+        if args.action=='blend-snapshot-verify' and result is None:
+            result={'compared':False,'reason':'the expected definition holds no connectedPlanning/blend.json'}
         save(args.out,result);print('Constructed source-contract payload; destination compatibility/execution not yet verified.')
     elif args.cmd=='prepare-scope':
         from runtime.scope import prepare_scope
@@ -392,6 +400,19 @@ def main():
                     raise ValueError('reviewedSavedExport must be the baselineSha256 that api export recorded for this exact payload')
         validate_destination(c,args.action)
         client=Client(c['apiBase'],c['tokenEnvironment'],c.get('allowedHosts'),Path(args.run)/'api')
+        if args.action=='sql-definition':
+            from runtime.sql_definition import read_sql_project,physical_table
+            if not args.database: raise ValueError('sql-definition requires --database')
+            if bool(args.schema)!=bool(args.table): raise ValueError('Pass --schema and --table together')
+            _,scripts=read_sql_project(client,c['workspaceId'],args.database,args.label)
+            result={'sqlDatabaseId':args.database,'parts':scripts}
+            if args.table:
+                prefix='CREATE TABLE ['+args.schema+'].['+args.table+']'
+                found=[text for text in scripts.values() if text.lstrip().startswith(prefix)]
+                if len(found)!=1: raise ValueError('Expected one CREATE TABLE script for '+prefix[13:]+' in the SQL project, found '+str(len(found)))
+                result={'sqlDatabaseId':args.database,'table':physical_table(found[0],args.schema,args.table)}
+            save(Path(args.run)/'result.json',result); print('Saved SQL project metadata (read only); it proves no SQL credential, rendering or row-save access.')
+            return
         if args.action=='create':
             name=payload.get('displayName') if isinstance(payload,dict) else c.get('name')
             if not isinstance(name,str): name=c.get('name')

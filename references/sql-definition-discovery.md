@@ -5,16 +5,21 @@ authorized SQL database definition API before requesting an Azure SQL token.
 That read is the public
 `POST /workspaces/{workspace}/sqlDatabases/{database}/getDefinition?format=sqlproj`
 operation, a long-running operation whose result carries the SQL project parts.
-The bundled client is allowed to call it, but no command runs it yet: it ships
-only as a library function, and the capability gaps ledger records that. Say so,
-and ask for the table's `CREATE TABLE` script from the SQL project instead of
-writing code against the runtime. This is read-only metadata; never deploy the
-returned DDL.
+This command runs it with the destination's token and saves each SQL project path
+with its text in `run/result.json`:
+
+```sh
+python scripts/plan.py api sql-definition --config destination.json --database <SQL database ID> --run run --label sql-schema
+```
+
+Add `--schema <schema> --table <table>` to save that table's parsed physical columns
+there instead. This is read-only metadata; never deploy the returned DDL.
 
 The current target's exported `CREATE TABLE` scripts proved its physical columns,
 primary keys, identity flags, types, nullability, unique and foreign-key constraints.
+For a script supplied another way,
 `python scripts/plan.py construct-native sql-table --input sql-table.request.json --out table.json`
-parses the captured ordinary column syntax conservatively. The request is
+parses the same ordinary column syntax conservatively. The request is
 `{"sql": <the CREATE TABLE script>, "schema": <schema name>, "table": <table name>}`.
 Inspect the original constraints too; do not infer unknown columns or identities
 from semantic-model labels. Use this metadata with `construct-native table-column` and

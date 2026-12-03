@@ -80,7 +80,7 @@ C07 and C13 assume a date axis. The builder does not check the axis data type, s
 
 C11 is a set of panels, not one chart. Add one C11 chart for each driver, all on the same axis field, each with a single measure in AC. Related drivers have their own scales, so they are not drawn as several lines in one chart. Connectors and shared scale bands between the panels are not authored.
 
-An unknown code is refused: find out which chart the user means instead of guessing an alias. `runtime.ibcs_charts.recipes()` returns this table, and `required_buckets(code, chartType)` returns the required bindings.
+An unknown code is refused: find out which chart the user means instead of guessing an alias. `python scripts/plan.py construct-native chart-recipes`, with `{}` as its request, returns this table with the bindings each recipe requires per chart type.
 
 Bucket names are chart roles, not business periods. In C09 and C10, PY and PL hold the y coordinate and the bubble size, not a prior year or a plan. Bind the measures the user names for each role. If a required binding cannot be resolved from the model, name it and ask; do not substitute a similar field.
 
@@ -208,7 +208,7 @@ Each recipe pairs its template with styling: the IBCS theme, data labels, measur
 ## Check and report
 
 1. Before the build, confirm that every required binding resolves to a current model or query field.
-2. After building, `runtime.ibcs_charts.describe(properties)` lists the template, matching recipes, bucket bindings, whether the template selectors agree, the chart theme (`ibcs` or `plan`) and the style; `runtime.chart_filters.audit_chart_filters(properties)` checks the filter cards.
+2. After building, `construct-native chart-describe` with `{"properties": <the chart's properties>}` lists the template, matching recipes, bucket bindings, whether the template selectors agree, the chart theme (`ibcs` or `plan`) and the style; `construct-native chart-filter-audit` checks the filter cards.
 3. After an authorized update, export the Plan and compare it with what was built:
    - each chart's two `chartType` values;
    - the assignments of each chart and Matrix, by field ID and bucket;

@@ -126,9 +126,6 @@ def source_request(table,connection,explicit=False,creation_mode=2):
     return {'tableName':s['tableName'],'schema':s['schemaName'],'dbName':s['dbName'],'dbHost':s['dbHost'],
         'connectionId':s['connectionId'],'creationMode':creation_mode,'sqlTargetArtifact':s['sqlTargetArtifact']}
 
-def existing_source(table,connection,explicit=False):
-    return source_request(table,connection,explicit,2)
-
 def compress_json(value,node=None):
     node=node or os.environ.get('FABRIC_PLAN_NODE') or os.environ.get('FABRIC_PLAN_HTTP_NODE')
     if not node:raise ValueError('Set Node path for bundled LZUTF8 encoder')

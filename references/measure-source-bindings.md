@@ -14,8 +14,14 @@ Resolve the intended source from supplied model, sheet or query metadata before 
 | --- | --- | --- |
 | Original Power BI DAX measure | Current model plus exact table-qualified field ID; sourceType PowerBI, columnType Measure; matching sourceId, tableName, columnName, dataType and semantic measureGuid | semantic_measure / resolve-measure-binding |
 | Direct numeric Power BI column | Exact current field; sourceType PowerBI, columnType Column, dataRoleType Measure; source aggregation defaults to sum | semantic_value / semantic_measure / resolve-measure-binding |
-| Input, Forecast or formula produced by a sheet | Current owner visual ID + source measureGuid; external key is SQL column record id or, for OneLake without id, measureGuid; source record type DataInput, Forecast or Formula, including VisualColumn wrapper; match visualState.manage_measures | resolve-measure-binding / registered_measure |
+| Input, Forecast or formula produced by a sheet | Current owner visual ID + source measureGuid; external key is SQL column record id or, for OneLake without id, measureGuid; source record type DataInput, Forecast or Formula, including VisualColumn wrapper; match visualState.manage_measures | resolve-measure-binding / construct-native registered-measure |
 | From Queries / InfoBridge output | Current query registry ID (SQL sqlPk or opaque OneLake id) and selected post-transform output ID, alias and data type; sourceType InfoBridge and query-qualified id/sourceId | resolve-measure-binding with consumer_bindings |
+
+For a measure already registered on its owner sheet, the `construct-native registered-measure`
+request is `{"properties": <the owner visual's properties>, "record": <the selected column record>,
+"visual_id": "<owner visual ID>", "sheet_name": "<owner sheet name>", "model": <model catalog>}`.
+Add `queries` when the record relays an InfoBridge output and `sheets` when it relays another
+sheet's output. It resolves the measure by its origin, never by its display name.
 
 Power BI display folders (for example a business folder called Mid-Market
 Estimate) are not physical table identities. Read the actual model catalog and

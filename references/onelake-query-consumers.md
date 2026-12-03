@@ -53,6 +53,6 @@ mutations across API versions or switch storage modes automatically. Resolving b
 consumer forms needs current metadata from this artifact alone: no earlier graph,
 prior export, chat history or task-local repair script is an input.
 
-The source-aware `resolve_measure`, `registered_measure`, recipe comparison phase
+The source-aware `resolve-measure-binding` and `construct-native registered-measure` commands, the recipe comparison phase
 and output-rebinding helper also use this domain, so callers must not pre-index
 sqlPk.

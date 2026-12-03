@@ -39,7 +39,7 @@ a valid direct From Sheets link with an InfoBridge query.
    `sourceType: Visual`, current runtime `visualId`, `sourceMeasureGuid`, optional
    `columnId`, and the current owner's columns/properties. `sheet_column_id`
    selects the correct external key; do not pre-index `record['id']` in a caller.
-   `registered_measure` and `from_sheet_assignment` use the same contract.
+   `construct-native registered-measure` and `from_sheet_assignment` use the same contract.
    The forecast-review library and the usecase recipe checks already call them.
 3. For a query route, read the current query registry and selected post-transform
    output catalog. Use `binding_query_id`, `output_catalog`, `numeric_output_fields`

@@ -97,17 +97,19 @@ class RoutingCatalogBoundaries(unittest.TestCase):
                 self.assertIn(entry["status"], gaps["statusLegend"])
                 self.assertNotRegex(json.dumps(entry), PRIVATE_ARCHITECTURE)
 
-    def test_gap_ledger_names_only_callables_that_exist(self):
+    def test_gap_ledger_and_catalog_name_only_callables_that_exist(self):
+        # A removed or renamed function must not survive as a pointer in either machine-readable file.
         import importlib
         import sys
 
         sys.path.insert(0, str(ROOT / "scripts"))
         try:
-            named = CALLABLE.findall(GAPS.read_text(encoding="utf-8"))
-            self.assertTrue(named)
-            for module, name in named:
-                with self.subTest(callable=f"runtime.{module}.{name}"):
-                    self.assertTrue(hasattr(importlib.import_module("runtime." + module), name))
+            for source in (GAPS, ROOT / "assets/catalog/module-routing.json"):
+                named = CALLABLE.findall(source.read_text(encoding="utf-8"))
+                self.assertTrue(named)
+                for module, name in named:
+                    with self.subTest(source=source.name, callable=f"runtime.{module}.{name}"):
+                        self.assertTrue(hasattr(importlib.import_module("runtime." + module), name))
         finally:
             sys.path.pop(0)
 

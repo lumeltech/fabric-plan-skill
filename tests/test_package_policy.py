@@ -138,7 +138,14 @@ BYTE_EXACT_COPIES = ("assets/schemas/**", "scripts/vendor/lzutf8/lzutf8.js", "co
 # connection, and a PowerTable sheet without a source visual.
 # -1 module, -38 lines, -1 subcommand: the deferred-connection flow (prepare-maintenance and
 # runtime.maintenance_shells) is removed, because a sheet-only PowerTable no longer validates.
-RUNTIME_CEILINGS = {"modules": 76, "lines": 11746, "subcommands": 48}
+# -3 lines: powertable_factory.existing_source, an alias of the powertable-source kind's
+# source_request, is removed. The api command gains a sql-definition action, no subcommand: it runs
+# the public SQL database definition read (runtime.sql_definition.read_sql_project), which shipped
+# only as a library function, and parses one table's CREATE TABLE script when --schema and --table
+# name it. Seven construct-native
+# kinds give the test-only blend snapshot checks, chart description, recipe catalog, native capture
+# audit and registered-measure resolver commands; they map existing callables and add no line.
+RUNTIME_CEILINGS = {"modules": 76, "lines": 11743, "subcommands": 48}
 
 
 def cli_subcommands():

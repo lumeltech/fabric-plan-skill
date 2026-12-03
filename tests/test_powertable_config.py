@@ -3,7 +3,7 @@ import copy,importlib.util,unittest
 from pathlib import Path
 from runtime.codec import parts,unpack
 from runtime.powertable_config import repair_definition,enrich_source
-from runtime.powertable_factory import configured_table,existing_source
+from runtime.powertable_factory import configured_table,source_request
 from runtime.table_columns import column_config,apply_lookup
 
 spec=importlib.util.spec_from_file_location('lookup_example',Path(__file__).resolve().parents[1]/'assets/examples/powertable-lookups/build.py')
@@ -86,7 +86,8 @@ class PowerTableConfigTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'workspaceName'):
             configured_table('Policy',self.inputs['table'],c,self.inputs['columns'],explicit=True,allow_add=False)
         # Native initialization is a separate smaller request, not an ALM source.
-        self.assertEqual(existing_source(self.inputs['table'],c,True)['connectionId'],c['connectionId'])
+        request=source_request(self.inputs['table'],c,True)
+        self.assertEqual((request['connectionId'],request['creationMode']),(c['connectionId'],2))
     def test_new_configured_constructor_supplies_meta_and_honors_actions(self):
         _,raw,_=configured_table('Policy',**self.inputs,explicit=True,allow_add=False)
         source=next(v['source'] for p,v in raw.items() if p.endswith('/source.json'))

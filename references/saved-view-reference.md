@@ -54,7 +54,8 @@ whole report or becomes a prerequisite for future builds.
 - Planning `manage_measures` snapshot entries retain IDs, but the exporter converts
   them to labels, order and visibility. Never treat that label-only fragment as an
   ID-bearing snapshot or guess IDs by position.
-  `reference_views.audit_native_capture(capture, current_page)` detects this error.
+  `construct-native native-capture-audit` with `{"capture": ..., "page": <the current page>}`
+  detects this error.
 - A bookmark keeps its page as `activePageId`, with `includeCurrentPage`,
   `includeData` and `includeDisplay`. Its snapshots cover only the visuals present
   when it was captured: a navigator added later is not in them. Names and order are

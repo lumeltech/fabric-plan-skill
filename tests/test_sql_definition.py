@@ -41,4 +41,38 @@ class SQLDefinition(unittest.TestCase):
             client.path=path
             with self.assertRaises(ValueError):read_sql_project(client,'workspace','database','schema')
 
+    def test_command_reads_the_project_and_parses_one_table(self):
+        import contextlib,io,json,tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        import plan
+        project={'dbo/Tables/Product.sql':"""CREATE TABLE [dbo].[Product] (
+    [ProductID] INT NOT NULL,
+    [Code] NVARCHAR(20) NOT NULL,
+    CONSTRAINT [PK] PRIMARY KEY CLUSTERED ([ProductID] ASC)
+);""",'dbo/Views/Recent.sql':'CREATE VIEW [dbo].[Recent] AS SELECT 1 AS [One];'}
+        class Client:
+            def __init__(self,api_base,token_environment,allowed_hosts,journal):pass
+            def request(self,method,route,label=None):Client.route=route;return {}
+            def finish(self,response,label):
+                return {'body':{'definition':{'parts':[{'path':p,'payloadType':'InlineBase64',
+                    'payload':base64.b64encode(t.encode()).decode()} for p,t in project.items()]}}}
+        with tempfile.TemporaryDirectory() as folder:
+            folder=Path(folder)
+            (folder/'destination.json').write_text(json.dumps({'apiBase':'https://api.fabric.microsoft.com/v1',
+                'workspaceId':'ws','tokenEnvironment':'FABRIC_TOKEN'}))
+            def run(*extra):
+                argv=['plan.py','api','sql-definition','--config',str(folder/'destination.json'),
+                      '--run',str(folder/'run'),'--label','sql',*extra]
+                with patch('runtime.transport.Client',Client),patch.object(sys,'argv',argv),contextlib.redirect_stdout(io.StringIO()):
+                    plan.main()
+                return json.loads((folder/'run'/'result.json').read_text())
+            self.assertEqual(run('--database','db1'),{'sqlDatabaseId':'db1','parts':project})
+            self.assertEqual(Client.route,'/workspaces/ws/sqlDatabases/db1/getDefinition?format=sqlproj')
+            table=run('--database','db1','--schema','dbo','--table','Product')['table']
+            self.assertEqual([c['name'] for c in table['columns']],['ProductID','Code'])
+            with self.assertRaisesRegex(ValueError,'requires --database'):run()
+            with self.assertRaisesRegex(ValueError,'found 0'):run('--database','db1','--schema','dbo','--table','Missing')
+            with self.assertRaisesRegex(ValueError,'together'):run('--database','db1','--schema','dbo')
+
 if __name__=='__main__':unittest.main()
