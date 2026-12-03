@@ -6,7 +6,7 @@ For report designs with source grains, row and time-column rules, and reconciled
 
 ## Worked examples
 
-The worked cases keep the 22 case identifiers of the imported review set, and “Review” rows keep that set's independent numbering, which marked all 12 cases “Not reviewed”. Those source documents are not shipped with this skill and no blend export is included here, so every amount below is an illustrative expectation to verify against a live plan.
+The worked cases keep the 22 case identifiers of the imported review set, and “Review” rows keep that set's independent numbering, which marked all 12 cases “Not reviewed”. Those source documents are not shipped with this skill. The synthetic ALM fixtures described in the Blend dimension mapping guide cover configuration, not the business results below; every amount remains an illustrative expectation to verify against a live plan.
 
 | Case | Business request | Portable mapping | What to check in the result |
 | --- | --- | --- | --- |

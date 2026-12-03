@@ -15,6 +15,123 @@ from runtime.discovery import discover
 
 
 class BlendMappingTests(unittest.TestCase):
+    def alm_fixture(self):
+        from runtime.codec import load
+        root = pathlib.Path(__file__).resolve().parents[1] / "assets" / "fixtures"
+        context = load(root / "blend-alm-context.json")
+        document = load(root / "connected-planning-blend.json")
+        template = load(root / "onelake-linked-values.json")["sourceRecord"]
+        raw = {"definition.json": {"sheets": []}, "connectedPlanning/blend.json": document}
+        target = document["dimensionMappings"][0]["targetVisualId"]
+        for owner in context["planningOwners"]:
+            visual, sheet = owner["visualId"], owner["sheetId"]
+            raw["definition.json"]["sheets"].append({
+                "recordGuid": sheet, "displayName": "Synthetic " + visual[-3:],
+                "sheetType": "PLANNING",
+                "workloadItemEntityVisuals": [{"visualId": visual, "visualType": "PLANNING"}],
+            })
+            prefix = f"sheets/{sheet}/visuals/{visual}/"
+            columns = []
+            for mid in owner["measureGuids"]:
+                record = deepcopy(template)
+                record["measureGuid"] = record["columnMeta"]["id"] = mid
+                columns.append(record)
+            raw[prefix + "dataInput.json"] = {"columns": columns}
+            pivots = []
+            if visual == target:
+                pivots = [{"id": dim, "columnName": dim, "bucketId": "rows",
+                           "dataRoleType": "Grouping", "order": i}
+                          for i, dim in enumerate(context["targetDimensions"])]
+                pivots.append(deepcopy(context["blendAssignment"]))
+            raw[prefix + "properties.json"] = {"properties": {"pivotAssignments": pivots}}
+        return raw, context
+
+    def test_alm_fixture_preserves_all_portable_configuration_at_public_write_boundary(self):
+        from runtime.codec import loads, pack, unpack
+        from runtime.transport import Client
+        raw, _ = self.alm_fixture()
+        before = deepcopy(raw)
+        document = raw["connectedPlanning/blend.json"]
+        self.assertEqual(validate_blend_references(raw), {"assigned": 1, "definitions": 2, "mappings": 2})
+        for route in ("/workspaces/w/plans", "/workspaces/w/plans/p/updateDefinition"):
+            sent = []
+            def adapter(method, url, headers, body):
+                sent.append(unpack(loads(body.decode())))
+                return {"status": 201, "headers": {}, "body": {"id": "p"}}
+            with self.subTest(route=route), tempfile.TemporaryDirectory() as run, \
+                    patch.dict(os.environ, {"BLEND_FIXTURE_TOKEN": "synthetic"}):
+                client = Client("https://api.fabric.microsoft.com/v1", "BLEND_FIXTURE_TOKEN",
+                                journal=run, adapter=adapter)
+                client.request("POST", route, pack(raw), label="fixture")
+            self.assertEqual(sent[0]["connectedPlanning/blend.json"], document)
+        self.assertEqual(raw, before)
+        broken = deepcopy(raw)
+        broken["connectedPlanning/blend.json"]["blendMeasures"][0]["sources"][0]["measureIds"][0] = \
+            "1000000000000000099"
+        with self.assertRaisesRegex(ValueError, "source measure is unresolved"):
+            validate_blend_references(broken)
+
+    def test_alm_fixture_composition_preserves_unused_and_invalid_saved_configuration(self):
+        from runtime.codec import pack, unpack
+        raw, context = self.alm_fixture()
+        expected = deepcopy(raw["connectedPlanning/blend.json"])
+        group = expected["dimensionMappings"][0]
+        part = {"schemaVersion": 1, "blendMeasures": [deepcopy(expected["blendMeasures"][0])],
+                "dimensionMappings": [{"targetVisualId": group["targetVisualId"],
+                                       "mappings": [deepcopy(group["mappings"][0])]}]}
+        raw["connectedPlanning/blend.json"]["blendMeasures"].pop(0)
+        raw["connectedPlanning/blend.json"]["dimensionMappings"][0]["mappings"].pop(0)
+        path = next(p for p in raw if p.endswith(f"/visuals/{group['targetVisualId']}/properties.json"))
+        raw[path]["properties"]["pivotAssignments"].pop()
+        authored = {"raw": raw, "envelope": pack(raw)}
+        before = deepcopy(authored)
+        composed = compose_planning_blend(authored, part, context["blendAssignment"])
+        actual = composed["raw"]["connectedPlanning/blend.json"]
+        self.assertEqual(sorted(actual["blendMeasures"], key=lambda d: d["blendMeasureId"]),
+                         expected["blendMeasures"])
+        self.assertEqual(sorted(actual["dimensionMappings"][0]["mappings"],
+                                key=lambda m: (m["measureType"], m["measureId"])), group["mappings"])
+        self.assertEqual(unpack(composed["envelope"]), composed["raw"])
+        self.assertEqual(authored, before)
+
+    def test_alm_fixture_keeps_existing_snapshot_or_clears_after_consumers_are_removed(self):
+        from runtime.codec import pack, parts, scoped_candidate, unpack
+        raw, context = self.alm_fixture()
+        envelope = pack(raw)
+        unchanged, changed, added = scoped_candidate(envelope, {})
+        self.assertEqual((changed, added), ([], []))
+        self.assertEqual(parts(unchanged), parts(envelope))
+        with_consumer, _, _ = scoped_candidate(envelope, {
+            "connectedPlanning/blend.json": context["emptySnapshot"]})
+        with self.assertRaisesRegex(ValueError, "no definition"):
+            validate_blend_references(unpack(with_consumer))
+        target = raw["connectedPlanning/blend.json"]["dimensionMappings"][0]["targetVisualId"]
+        path = next(p for p in raw if p.endswith(f"/visuals/{target}/properties.json"))
+        props = deepcopy(raw[path])
+        props["properties"]["pivotAssignments"] = [
+            a for a in props["properties"]["pivotAssignments"] if a.get("sourceType") != "BlendMeasure"]
+        cleared, _, _ = scoped_candidate(envelope, {
+            "connectedPlanning/blend.json": context["emptySnapshot"], path: props})
+        self.assertEqual(validate_blend_references(unpack(cleared)),
+                         {"assigned": 0, "definitions": 0, "mappings": 0})
+
+    def test_alm_fixture_storage_profiles_resolve_current_source_keys_without_mutation(self):
+        from runtime.forecast_review import from_sheet_assignment
+        raw, context = self.alm_fixture()
+        template = next(part["columns"][0] for path, part in raw.items() if path.endswith("/dataInput.json"))
+        for profile in context["runtimeIdentityExamples"]:
+            record = deepcopy(template)
+            record["measureGuid"] = record["columnMeta"]["id"] = profile["measureGuid"]
+            record["visualId"] = profile["sourceVisualId"]
+            record["sqlPk"] = profile["sqlPk"]
+            before = deepcopy(record)
+            with self.subTest(storage=profile["storage"]):
+                assigned = from_sheet_assignment(record, profile["sourceVisualId"], "Synthetic source")
+                self.assertEqual(assigned["sourceId"], profile["expectedSourceMeasureId"])
+                self.assertEqual(assigned["id"], profile["expectedSourceMeasureId"])
+                self.assertEqual(assigned["visualId"], profile["sourceVisualId"])
+                self.assertEqual(record, before)
+
     def cache_chain(self):
         raw = {'definition.json': {'sheets': []}}
         visuals = [str(UUID(int=i)) for i in range(1, 7)]

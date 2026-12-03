@@ -1,0 +1,206 @@
+{
+  "schemaVersion": 1,
+  "blendMeasures": [
+    {
+      "blendMeasureId": "bm_consolidated_cost",
+      "name": "Consolidated cost",
+      "valueType": "number",
+      "configVersion": 2,
+      "sources": [
+        {
+          "sourceType": "planning",
+          "sourceVisualId": "10000000-0000-4000-8000-000000000101",
+          "measureIds": ["1000000000000000002", "1000000000000000001"],
+          "measureOptions": {
+            "1000000000000000001": {"flipSign": false},
+            "1000000000000000002": {"flipSign": true}
+          }
+        },
+        {
+          "sourceType": "planning",
+          "sourceVisualId": "10000000-0000-4000-8000-000000000102",
+          "measureIds": ["1000000000000000003"]
+        }
+      ]
+    },
+    {
+      "blendMeasureId": "bm_reserve",
+      "name": "Unused reserve",
+      "valueType": "number",
+      "configVersion": 1,
+      "sources": [
+        {
+          "sourceType": "planning",
+          "sourceVisualId": "10000000-0000-4000-8000-000000000102",
+          "measureIds": ["1000000000000000003"]
+        }
+      ]
+    }
+  ],
+  "dimensionMappings": [
+    {
+      "targetVisualId": "10000000-0000-4000-8000-000000000103",
+      "mappings": [
+        {
+          "measureId": "bm_consolidated_cost",
+          "measureType": "blend",
+          "configVersion": 2,
+          "valid": true,
+          "sources": [
+            {
+              "sourceVisualId": "10000000-0000-4000-8000-000000000101",
+              "dimensions": [
+                {"targetDimensionId": "Region[Region]", "method": "match"},
+                {"targetDimensionId": "Channel[Channel]", "method": "repeat"},
+                {"targetDimensionId": "Entity[Entity]", "method": "constant", "member": "Shared"},
+                {
+                  "targetDimensionId": "Account[Account]",
+                  "method": "byMeasure",
+                  "measureToMember": {
+                    "1000000000000000001": "Salary",
+                    "1000000000000000002": null
+                  }
+                },
+                {
+                  "targetDimensionId": "Geography[Country]",
+                  "method": "mappingTable",
+                  "mapping": {
+                    "sheetType": "semanticModel",
+                    "tableId": "Employee Mapping",
+                    "separator": "|",
+                    "sourceMatch": [
+                      {"mappingColumn": "Employee Key", "sourceDimensionIds": ["Employee[Employee]"]}
+                    ],
+                    "targetColumn": "Geography[Country]",
+                    "memberColumn": "Country/Region"
+                  }
+                },
+                {
+                  "targetDimensionId": "Organization[Department]",
+                  "method": "attribute",
+                  "attribute": {
+                    "table": "Organization",
+                    "column": "Organization[Hierarchy].[Department]",
+                    "columnType": "Hierarchy Level"
+                  }
+                },
+                {"targetDimensionId": "Unassigned[Member]", "method": null}
+              ],
+              "filters": {
+                "type": "group",
+                "operator": "AND",
+                "conditions": [
+                  {
+                    "type": "condition",
+                    "targetDimensionId": "Region[Region]",
+                    "filterType": "VALUES",
+                    "operator": "is",
+                    "values": ["East"]
+                  },
+                  {
+                    "type": "group",
+                    "operator": "OR",
+                    "conditions": [
+                      {
+                        "type": "condition",
+                        "targetDimensionId": "Employee[Employee]",
+                        "filterType": "VALUES",
+                        "operator": "is",
+                        "values": ["1000000000000000001"]
+                      },
+                      {
+                        "type": "condition",
+                        "targetDimensionId": "Organization[Department]",
+                        "filterType": "VALUES",
+                        "operator": "is_not",
+                        "values": ["Closed"]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "sourceVisualId": "10000000-0000-4000-8000-000000000102",
+              "dimensions": [
+                {"targetDimensionId": "Region[Region]", "method": "match"},
+                {"targetDimensionId": "Channel[Channel]", "method": "repeat"},
+                {"targetDimensionId": "Entity[Entity]", "method": "constant", "member": "Shared"},
+                {
+                  "targetDimensionId": "Account[Account]",
+                  "method": "byMeasure",
+                  "measureToMember": {"1000000000000000003": "Operating expense"}
+                },
+                {
+                  "targetDimensionId": "Geography[Country]",
+                  "method": "mappingTable",
+                  "mapping": {
+                    "sheetType": "powerTable",
+                    "sheetId": "10000000-0000-4000-8000-000000000201",
+                    "visualId": "10000000-0000-4000-8000-000000000202",
+                    "sourceId": "10000000-0000-4000-8000-000000000203",
+                    "sourceMatch": [
+                      {"mappingColumn": "Vendor Key", "sourceDimensionIds": ["Vendor[Vendor]"]}
+                    ],
+                    "targetColumn": "Geography[Country]",
+                    "memberColumn": "Country"
+                  }
+                },
+                {
+                  "targetDimensionId": "Organization[Department]",
+                  "method": "attribute",
+                  "attribute": {
+                    "table": "Organization",
+                    "column": "Organization[Department]",
+                    "columnType": "Column"
+                  }
+                },
+                {"targetDimensionId": "Unassigned[Member]", "method": null}
+              ]
+            }
+          ]
+        },
+        {
+          "measureId": "1000000000000000001",
+          "measureType": "planning",
+          "valid": false,
+          "sources": [
+            {
+              "sourceVisualId": "10000000-0000-4000-8000-000000000101",
+              "dimensions": [
+                {"targetDimensionId": "Region[Region]", "method": "match"},
+                {"targetDimensionId": "Channel[Channel]", "method": "repeat"},
+                {"targetDimensionId": "Entity[Entity]", "method": "constant", "member": "Shared"},
+                {"targetDimensionId": "Account[Account]", "method": "constant", "member": "Salary"},
+                {
+                  "targetDimensionId": "Geography[Country]",
+                  "method": "mappingTable",
+                  "mapping": {
+                    "sheetType": "planning",
+                    "sheetId": "10000000-0000-4000-8000-000000000204",
+                    "visualId": "10000000-0000-4000-8000-000000000205",
+                    "separator": "",
+                    "sourceMatch": [
+                      {"mappingColumn": "Employee[Employee]", "sourceDimensionIds": ["Employee[Employee]"]}
+                    ],
+                    "targetColumn": "Geography[Country]",
+                    "memberColumn": "Geography[Country]"
+                  }
+                },
+                {
+                  "targetDimensionId": "Organization[Department]",
+                  "method": "attribute",
+                  "attribute": {
+                    "table": "Organization",
+                    "column": "Organization[Department]"
+                  }
+                },
+                {"targetDimensionId": "Unassigned[Member]", "method": null}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

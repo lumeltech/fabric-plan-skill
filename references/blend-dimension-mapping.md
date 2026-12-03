@@ -13,6 +13,7 @@ For a multi-sheet report, see the industry examples guide. The retail example co
 - [Standalone From Sheets attribute rollups](#standalone-from-sheets-attribute-rollups)
 - [Worked P&L example](#worked-pl-example)
 - [Construct the definition](#construct-the-definition)
+- [Synthetic ALM fixtures](#synthetic-alm-fixtures)
 
 ## Choose the rules
 
@@ -27,7 +28,9 @@ For a multi-sheet report, see the industry examples guide. The retail example co
 
 If a fixed destination member is ambiguous, resolve that business choice. For attribute rollups, resolve the classification column. Check units and sign conventions before combining sources. A missing shared dimension requires a different rule or a clarified mapping.
 
-The figures in the cases below come from the imported worked examples. This skill ships no blend export, so treat each amount as an expectation to re-check against your own plan.
+The figures in the cases below come from the imported worked examples. The
+bundled synthetic ALM fixtures do not establish those amounts; re-check each
+expectation against your own plan.
 
 ## Repeat a product price across channels
 
@@ -182,6 +185,34 @@ The helper reads the destination grid’s `pivotAssignments`, in Rows order foll
 
 Publish the **composed** application with `runtime.workflow.publish_application(config, composed, run)`, not the original construction or its stale envelope. The spec-based `provision` command does not ingest component-helper output; it rejects uncomposed capabilities rather than deploying a reduced substitute.
 
-The helpers above build the portable layout, and no blend export ships with this skill to compare against. Both validation and the public client's create/update write guard reject a `BlendMeasure` binding without its definition and target mapping, including references in nested filter state. Saved-definition verification independently checks that graph; matching the authored fields alone is not acceptance. An explicit empty blend document is valid only without remaining blend consumers. Keep `bm_` blend IDs and the blend part's visual UUIDs intact: the numeric From Sheets create-time rewrite applies only to `sourceType: "Visual"`.
+The helpers above build the portable layout; the synthetic fixtures below
+illustrate its configuration, not a live exported Plan. Both validation and the public client's create/update write guard reject a `BlendMeasure` binding without its definition and target mapping, including references in nested filter state. Saved-definition verification independently checks that graph; matching the authored fields alone is not acceptance. An explicit empty blend document is valid only without remaining blend consumers. Keep `bm_` blend IDs and the blend part's visual UUIDs intact: the numeric From Sheets create-time rewrite applies only to `sourceType: "Visual"`.
 
 The constructors do not execute an import, and the plan importer resolves visual UUIDs only after the sheets exist. Read back the definition, mappings and binding from a plan you authorize, then verify rendering and source-edit propagation before relying on any figure above. These checks do not diagnose or repair the host's separate "Setting up your plan" provisioning gate.
+
+## Synthetic ALM fixtures
+
+[connected-planning-blend.json](../assets/fixtures/connected-planning-blend.json)
+is a synthetic portable snapshot: reusable and unused definitions, a saved-invalid
+standalone mapping owned by its source, all rule methods including JSON `null`,
+nullable By Measure members, nested filters, optional versions and sign options.
+Attribute examples retain absent, `Column` and `Hierarchy Level` types. Lookups
+cover Planning, PowerTable and semantic-model identities; semantic lookups retain
+exact table/column names without sheet, visual or source IDs. No `$schema` URL
+is invented.
+
+[blend-alm-context.json](../assets/fixtures/blend-alm-context.json) contains owners,
+a Values binding, an empty snapshot, SQL/migrated-OneLake/native-OneLake identities,
+and a separate cube example. It is test context, not a deployable Plan part.
+The cube example needs `cube/cube.json` and partition/measure membership; the local
+constructors and reference validator remain Planning-only. Portable source names
+are `planning` and `cube`; schema-version-1 import accepts legacy `10` and `20`.
+Resolve real identities before use.
+
+ALM import treats a supplied snapshot as source-authoritative: omitted
+definitions and mappings are removed. A missing file preserves existing Blend
+configuration; an explicit versioned empty file clears it. Preserve unrelated
+definitions and saved-invalid states when preparing a complete snapshot.
+Configuration round trips do not materialize fills or prove live readiness.
+Both deployments must support the ALM Blend rollout boundary; fixtures do not
+establish that it is enabled.

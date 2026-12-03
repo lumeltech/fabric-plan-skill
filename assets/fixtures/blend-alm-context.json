@@ -1,0 +1,99 @@
+{
+  "evidence": "Synthetic configuration-only examples of the portable Blend ALM contract; not a saved customer Plan or a complete deployable application.",
+  "planningOwners": [
+    {
+      "sheetId": "10000000-0000-4000-8000-000000000111",
+      "visualId": "10000000-0000-4000-8000-000000000101",
+      "measureGuids": ["1000000000000000001", "1000000000000000002"]
+    },
+    {
+      "sheetId": "10000000-0000-4000-8000-000000000112",
+      "visualId": "10000000-0000-4000-8000-000000000102",
+      "measureGuids": ["1000000000000000003"]
+    },
+    {
+      "sheetId": "10000000-0000-4000-8000-000000000113",
+      "visualId": "10000000-0000-4000-8000-000000000103",
+      "measureGuids": ["1000000000000000099"]
+    }
+  ],
+  "targetDimensions": [
+    "Region[Region]",
+    "Channel[Channel]",
+    "Entity[Entity]",
+    "Account[Account]",
+    "Geography[Country]",
+    "Organization[Department]",
+    "Unassigned[Member]"
+  ],
+  "blendAssignment": {
+    "aggregationType": "sum",
+    "bucketId": "ameasure",
+    "columnName": "Consolidated cost",
+    "columnType": "Column",
+    "customName": "Sum of Consolidated cost",
+    "dataRoleType": "Measure",
+    "dataType": "Double",
+    "id": "bm_consolidated_cost",
+    "isFlatHierarchy": false,
+    "name": "Sum of Consolidated cost",
+    "order": 0,
+    "sourceId": "bm_consolidated_cost",
+    "sourceType": "BlendMeasure",
+    "tableName": "Blend Measures"
+  },
+  "emptySnapshot": {
+    "schemaVersion": 1,
+    "blendMeasures": [],
+    "dimensionMappings": []
+  },
+  "runtimeIdentityExamples": [
+    {
+      "storage": "Fabric SQL",
+      "sourceVisualId": "110",
+      "targetVisualId": "130",
+      "measureGuid": "1000000000000000001",
+      "sqlPk": 11,
+      "expectedSourceMeasureId": "11"
+    },
+    {
+      "storage": "Migrated OneLake",
+      "sourceVisualId": "110",
+      "targetVisualId": "130",
+      "measureGuid": "1000000000000000001",
+      "sqlPk": "11",
+      "expectedSourceMeasureId": "11"
+    },
+    {
+      "storage": "Native OneLake",
+      "sourceVisualId": "110",
+      "targetVisualId": "130",
+      "measureGuid": "1000000000000000001",
+      "sqlPk": null,
+      "expectedSourceMeasureId": "1000000000000000001"
+    }
+  ],
+  "cubeSnapshot": {
+    "schemaVersion": 1,
+    "blendMeasures": [
+      {
+        "blendMeasureId": "bm_cube_reserve",
+        "name": "Cube reserve",
+        "valueType": "number",
+        "configVersion": 1,
+        "sources": [
+          {
+            "sourceType": "cube",
+            "sourceVisualId": "10000000-0000-4000-8000-000000000901",
+            "measureIds": ["10000000-0000-4000-8000-000000000902"]
+          }
+        ]
+      }
+    ],
+    "dimensionMappings": []
+  },
+  "legacyImportSourceTypes": {
+    "planning": 10,
+    "cube": 20
+  }
+}
