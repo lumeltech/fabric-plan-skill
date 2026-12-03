@@ -1,0 +1,11 @@
+# Store text with LF line endings and check it out with LF on every platform.
+* text=auto eol=lf
+
+# Kept byte for byte, with no line-ending conversion:
+# - the Plan JSON schemas: assets/schemas/manifest.json pins each by sha256, and the publisher
+#   serves them with CRLF;
+# - the vendored lzutf8 build, which scripts/vendor/lzutf8/provenance.json pins by sha256;
+# - the copy of the enterprise repository's common/ guidance, kept as copied (common/README.md).
+assets/schemas/** -text
+scripts/vendor/lzutf8/lzutf8.js -text
+common/** -text

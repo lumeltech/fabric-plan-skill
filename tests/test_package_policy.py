@@ -1,4 +1,5 @@
 import argparse
+import fnmatch
 import hashlib
 import json
 import re
@@ -24,6 +25,9 @@ PRIVATE_SOURCE_DETAIL = re.compile(
 # two pieces so this file does not match its own rule.
 INTERNAL_SERVICE = re.compile("|".join(("Jet" "Stream", "EPM" "Backend", "Xmla" "Client", "Pln" "_Core_")), re.I)
 TEXT_SUFFIXES = {".md", ".json", ".py", ".yml", ".yaml", ".txt", ".cjs", ".js"}
+# Paths .gitattributes keeps byte for byte (-text): the sha256-pinned schemas, the pinned lzutf8
+# build and the copy of the enterprise common/ guidance. Every other tracked file is stored with LF.
+BYTE_EXACT_COPIES = ("assets/schemas/**", "scripts/vendor/lzutf8/lzutf8.js", "common/**")
 # Baseline after the chart-style AI-schema opt-in and removal of six unreachable/test-only
 # helpers: bridge reconciliation, column-config reconciliation, a negative-variance fixture,
 # Navigator target validation, Pivot selection and saved storage-link auditing. Guards that carry
@@ -236,6 +240,35 @@ class PackagePolicyTests(unittest.TestCase):
                 if runs:
                     findings[name] = runs[:3]
         self.assertEqual(findings, {})
+
+    def test_tracked_text_is_stored_with_lf_line_endings(self):
+        rules = (ROOT / ".gitattributes").read_text(encoding="utf-8").splitlines()
+        self.assertIn("* text=auto eol=lf", rules)
+        self.assertEqual(
+            [rule for rule in rules if rule.endswith(" -text")],
+            [f"{pattern} -text" for pattern in BYTE_EXACT_COPIES],
+        )
+        # `git ls-files --eol` reports the stored (index) line endings first, as i/crlf or i/mixed.
+        # The check reads what git stores, not the working tree, so a Windows editor's CRLF in a
+        # checkout whose stored text is LF does not fail it.
+        listing = subprocess.check_output(
+            ["git", "ls-files", "--eol", "-z"], cwd=ROOT, text=False
+        ).decode().split("\0")
+        stored_crlf = [
+            name
+            for info, _, name in (entry.partition("\t") for entry in listing if entry)
+            if info.split()[0] in ("i/crlf", "i/mixed")
+            and not any(fnmatch.fnmatchcase(name, pattern) for pattern in BYTE_EXACT_COPIES)
+        ]
+        self.assertEqual(stored_crlf, [])
+
+    def test_vendored_lzutf8_matches_its_recorded_hashes(self):
+        folder = ROOT / "scripts/vendor/lzutf8"
+        recorded = json.loads((folder / "provenance.json").read_text(encoding="utf-8"))["files"]
+        self.assertEqual(
+            {name: hashlib.sha256((folder / name).read_bytes()).hexdigest() for name in recorded},
+            recorded,
+        )
 
     def test_manifest_covers_public_package_roots(self):
         manifest = json.loads((ROOT / "package-manifest.json").read_text())
