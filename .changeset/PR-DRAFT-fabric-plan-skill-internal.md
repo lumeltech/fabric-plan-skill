@@ -42,6 +42,10 @@ audience: internal
   schemas with the publisher each week and fails on drift.
 - `assets/THIRD-PARTY-NOTICES.md` lists the vendored lzutf8 library, the xxHash translation, the
   pinned schemas and the Arial glyph widths.
+- `assets/CONTRIBUTION.md` records that Lumel Technologies wrote the skill, what a skills
+  repository receives and what stays in Lumel's development repository, and carries the MIT
+  licence that covers the skill's original code and guide text. The generated `apm.yml` names
+  Microsoft Fabric as author for every skill; this file keeps the skill's own authorship with it.
 
 ### Changed
 

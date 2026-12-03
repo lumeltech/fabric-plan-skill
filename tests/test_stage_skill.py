@@ -52,7 +52,8 @@ class StagedSkillFolder(unittest.TestCase):
             self.assertEqual([n for n in staged if re.match(r"(tests|\.github|\.changeset)/|README|LICENSE$|apm\.yml", n)], [])
             for needed in ("scripts/plan.py", "scripts/runtime/transport.py", "scripts/runtime/public_routes.json",
                            "assets/catalog/module-routing.json", "assets/schemas/manifest.json",
-                           "scripts/vendor/lzutf8/LICENSE.txt", "assets/THIRD-PARTY-NOTICES.md"):
+                           "scripts/vendor/lzutf8/LICENSE.txt", "assets/THIRD-PARTY-NOTICES.md",
+                           "assets/CONTRIBUTION.md"):
                 self.assertIn(needed, staged)
             self.assertEqual(stager.check(skill), [])
 

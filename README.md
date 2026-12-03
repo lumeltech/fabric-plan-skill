@@ -24,8 +24,9 @@ The skill is four entries of this repository: `SKILL.md`, `references/`, `script
 `<dir>/skills/fabric-plan-skill/` and checks the result. It leaves out the examples and fixtures
 that no command reads and no guide names, which `package-manifest.json` lists as
 `repository-only-assets`. Add `--with-evals` to place the eval specs and graders under
-`<dir>/tests/evals/`, where a skills repository keeps them. The README,
-licence, manifests, unit tests and CI stay here. Follow the
+`<dir>/tests/evals/`, where a skills repository keeps them. The README, the `LICENSE` file,
+manifests, unit tests and CI stay here; [assets/CONTRIBUTION.md](assets/CONTRIBUTION.md) carries
+the licence, the authorship and this boundary into the skill folder. Follow the
 [packaging and publication boundary](SKILL.md#packaging-and-publication-boundary): use reviewed,
 tracked files only, and exclude private working material, native exports, caches and
 task-specific outputs.
@@ -50,7 +51,8 @@ the pull request's branch. Its contribution guide is the authority for each one.
 3. **Generate the skill manifest.** Run that repository's generator,
    `python build/gen_apm_manifests.py --bump-changed --base-ref origin/main`, and commit the
    `apm.yml` it writes into the skill folder. The `apm.yml` at the root of this repository is
-   not staged.
+   not staged. The generator writes `author: Microsoft Fabric` and `license: MIT` into every
+   skill's manifest; this skill's authorship and licence notice stay in `assets/CONTRIBUTION.md`.
 4. **Record the owner.** Add the skill to `.github/skill-ownership.yml`. A team that owns no
    skill there yet also needs a contact entry. Agree the entry with the owners of plan-cli first,
    because both skills work on the Plan item.
@@ -222,7 +224,9 @@ shared workspace: [the evals guide in tests/evals/](tests/evals/).
 
 ## License
 
-MIT; see [LICENSE](LICENSE). Third-party code and data keep their own licences, listed in
+MIT, Copyright (c) 2026 Lumel Technologies Inc.; see [LICENSE](LICENSE). The skill folder carries
+the same notice in [assets/CONTRIBUTION.md](assets/CONTRIBUTION.md), which also says what a skills
+repository receives and what stays here. Third-party code and data keep their own licences, listed in
 [THIRD-PARTY-NOTICES](assets/THIRD-PARTY-NOTICES.md): the vendored lzutf8 library (MIT, in
 `scripts/vendor/lzutf8/LICENSE.txt`), the xxHash translation (BSD 2-Clause), the Fabric Plan
 definition schemas and the Arial glyph widths.

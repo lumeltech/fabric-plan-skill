@@ -1,7 +1,8 @@
 # Third-party notices
 
-This skill ships third-party code and data beside its own. Each item below keeps its own licence;
-the licence of this package covers only the package's original code and guide text.
+This skill ships third-party code and data beside its own. Each item below keeps its own licence.
+The skill's original code and guide text are Lumel's, under the MIT licence in
+[CONTRIBUTION.md](CONTRIBUTION.md).
 
 ## lzutf8
 

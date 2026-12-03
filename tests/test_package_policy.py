@@ -270,6 +270,19 @@ class PackagePolicyTests(unittest.TestCase):
             recorded,
         )
 
+    def test_contribution_notice_carries_the_licence_into_the_skill_folder(self):
+        # A skills repository receives the skill folder, not this repository's LICENSE. The
+        # contribution notice in assets/ carries the same licence text, so the two cannot drift,
+        # and the third-party notices point to it for the skill's own code.
+        notice = (ROOT / "assets/CONTRIBUTION.md").read_text(encoding="utf-8")
+        licence = (ROOT / "LICENSE").read_text(encoding="utf-8").split("\n", 1)[1]
+        self.assertIn(" ".join(licence.split()), " ".join(notice.split()))
+        self.assertIn("Lumel Technologies Inc.", notice)
+        self.assertIn(
+            "(CONTRIBUTION.md)",
+            (ROOT / "assets/THIRD-PARTY-NOTICES.md").read_text(encoding="utf-8"),
+        )
+
     def test_manifest_covers_public_package_roots(self):
         manifest = json.loads((ROOT / "package-manifest.json").read_text())
         required = {"scripts/runtime/", "references/", "assets/fixtures/", "assets/schemas/", "scripts/tools/", "scripts/vendor/"}

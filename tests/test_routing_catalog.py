@@ -79,7 +79,7 @@ class RoutingCatalogBoundaries(unittest.TestCase):
                     set(GUIDE_NAME.findall(text))
                     - bundled
                     - shared_auth_link_names(name, text)
-                    - {"SKILL.md", "THIRD-PARTY-NOTICES.md"},
+                    - {"SKILL.md", "THIRD-PARTY-NOTICES.md", "CONTRIBUTION.md"},
                     set(),
                 )
 
