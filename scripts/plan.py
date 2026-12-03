@@ -372,7 +372,6 @@ def main():
     elif args.cmd=='api':
         from runtime.transport import Client,plan_operation,reject_duplicate_plan_name,validate_destination,model_reference_guard
         c=load(args.config); payload=load(args.payload) if args.payload else None
-        validate_destination(c,args.action)
         if args.action not in ('export','list','get'):
             if args.action in ('create','update'):
                 if not payload: raise ValueError('Full reviewed payload required')
@@ -382,14 +381,6 @@ def main():
                     require_public_schema_acceptance(raw)
         validate_destination(c,args.action)
         client=Client(c['apiBase'],c['tokenEnvironment'],c.get('allowedHosts'),Path(args.run)/'api')
-        if args.action=='create':
-            name=payload.get('displayName') if isinstance(payload,dict) else c.get('name')
-            if not isinstance(name,str): name=c.get('name')
-            reject_duplicate_plan_name(client,c['workspaceId'],name)
-            c=dict(c,name=name)
-        if args.action in ('create','update') and payload:
-            raw=unpack(payload)
-            model_reference_guard(raw,c)
         if args.action=='create':
             name=payload.get('displayName') if isinstance(payload,dict) else c.get('name')
             if not isinstance(name,str): name=c.get('name')
