@@ -371,7 +371,6 @@ def main():
         print(('Created/resumed Plan '+result['planId']+'; see acceptance.json for exact evidence stages.') if result.get('planId') else 'No independent supported sheet remains; see scope-coverage.json.')
     elif args.cmd=='api':
         from runtime.transport import Client,plan_operation,reject_duplicate_plan_name,validate_destination,model_reference_guard
-        from runtime.transport import Client,plan_operation,reject_duplicate_plan_name,validate_destination,model_reference_guard
         c=load(args.config); payload=load(args.payload) if args.payload else None
         validate_destination(c,args.action)
         if args.action not in ('export','list','get'):
@@ -379,7 +378,8 @@ def main():
                 if not payload: raise ValueError('Full reviewed payload required')
                 raw=unpack(payload)
                 validate_plan(raw)
-                require_public_schema_acceptance(raw)
+                if not (args.action=='create' and c.get('reviewedSavedExport') is True):
+                    require_public_schema_acceptance(raw)
         validate_destination(c,args.action)
         client=Client(c['apiBase'],c['tokenEnvironment'],c.get('allowedHosts'),Path(args.run)/'api')
         if args.action=='create':
