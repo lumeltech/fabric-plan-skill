@@ -10,6 +10,11 @@ def attribute_ref(item_id):
     return 'Attr_' + str(xxh3(item_id))
 
 
+def attribute_refs(item_ids):
+    """Formula operands for several attribute registrations, keyed by registration UUID."""
+    return {item_id: attribute_ref(item_id) for item_id in item_ids}
+
+
 def attribute_items(model, sheet):
     columns = {f['id']: f for f in model['fields'] if f['columnType'] == 'Column'}
     axes = set(sheet.get('rows', [])) | set(sheet.get('columns', []))

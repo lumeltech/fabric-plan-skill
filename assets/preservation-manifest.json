@@ -1,23 +1,23 @@
 [
   {
-    "bundled": "references/roll-forward-formula-patterns.md + references/roll-forward-formula-patterns-part-02.md",
+    "bundled": "references/roll-forward-formula-patterns.md + references/roll-forward-worked-cases.md",
     "source": "Fabric Plan Roll-Forward Formula Patterns.md",
     "sha256": "a91a828139d3c1392f7d5293d9eb56ce317986ae0d8a9edc7a0507dbbbb7c0ab",
     "preservation": "content-complete split; each part under 20 KB",
     "preservedFiles": [
       "references/roll-forward-formula-patterns.md",
-      "references/roll-forward-formula-patterns-part-02.md"
+      "references/roll-forward-worked-cases.md"
     ]
   },
   {
-    "bundled": "references/planning-date-business-use-cases.md + references/planning-date-business-use-cases-part-02.md + references/planning-date-business-use-cases-part-03.md",
+    "bundled": "references/planning-date-period-lookups.md + references/planning-date-moving-windows.md + references/planning-date-period-keys.md",
     "source": "Planning date formula business use cases (123 worked rows in one 45 KB document)",
     "sha256": "ab05e5dfef64aaf0c92063cc7b0b3eb6bb41c3672d7a2623170e601d17ddc783",
     "preservation": "content-complete split; each part under 20 KB; day-grain wording rewritten for the public-mirror word list",
     "preservedFiles": [
-      "references/planning-date-business-use-cases.md",
-      "references/planning-date-business-use-cases-part-02.md",
-      "references/planning-date-business-use-cases-part-03.md"
+      "references/planning-date-period-lookups.md",
+      "references/planning-date-moving-windows.md",
+      "references/planning-date-period-keys.md"
     ]
   }
 ]

@@ -89,6 +89,12 @@ def numeric_output_fields(query,*,storage_context=None):
         out.append(f)
     return out
 
+def proven_output_fields(query,source_owners,output_map):
+    """Typed additive Values for a query, with the storage-context proof they were derived under."""
+    from .storage_context import query_contract
+    proof=query_contract(query,source_owners,output_map)
+    return {'storageContext':proof,'queryFields':numeric_output_fields(query,storage_context=proof)}
+
 def assert_resolved(assignment,query,*,check_measure_guid=True):
     f=[f for f in output_catalog(query) if f['id']==assignment.get('id')]
     if len(f)!=1:raise ValueError('Consumer is absent from current output catalog')

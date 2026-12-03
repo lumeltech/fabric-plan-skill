@@ -79,18 +79,18 @@ assumption is not a substitute for a necessary business or authorization decisio
 | Business distinction | Select | Do not substitute | Guide and execution route |
 |---|---|---|---|
 | Managers enter an amount, rate or assumption | Typed numeric Data Input; choose unit, default, aggregation and limits | Formula-only values for requested edits | the numeric input constraints guide; `input`, `build` |
-| A value is derived from other values | Formula with resolved references and correct total behavior | A duplicate editable input or invented DAX | the formula equality guide, FORMULAS; `formula`, `build`; F02 |
-| Historical periods follow actuals and future periods accept estimates | Native Forecast with requested closure/open policy | Ordinary numeric input merely labelled Forecast | the forecast authoring guide; F09, `forecast`; `forecast-repair` for a scoped update |
+| A value is derived from other values | Formula with resolved references and correct total behavior | A duplicate editable input or invented DAX | the formula equality guide, FORMULAS; `formula`, `build`; AGGREGATION-AND-TOTALS |
+| Historical periods follow actuals and future periods accept estimates | Native Forecast with requested closure/open policy | Ordinary numeric input merely labelled Forecast | the forecast authoring guide; ROLLING-FORECAST, `forecast`; `forecast-repair` for a scoped update |
 | Reuse an original semantic-model measure in another view | Its original PowerBI source assignment | A Native companion misclassified as From Sheets | the measure source bindings guide; `resolve-measure-binding` |
-| Reuse a produced input/Forecast/formula at the same or compatible coarser grain | Direct From Sheets, with source and target identity/grain resolved | Duplicate inputs or writeback/reimport just to link | no bundled guide here; `forecast-repair` covers a scoped update; F19, `resolve-measure-binding` |
-| Join mappings, transform/append sources, or derive a different query output | InfoBridge and its actual query outputs | A direct link that cannot supply the required dimensionality | the infobridge construction guide; F18, bridge source/transform/query/reload/poll/consumer |
-| Show performance against a baseline | Integrated variance; keep current/baseline semantics and units | Grouped bars with only comparison assignments | the integrated variance guide; F27, `comparison_chart` |
+| Reuse a produced input/Forecast/formula at the same or compatible coarser grain | Direct From Sheets, with source and target identity/grain resolved | Duplicate inputs or writeback/reimport just to link | no bundled guide here; `forecast-repair` covers a scoped update; LINKED-VALUES, `resolve-measure-binding` |
+| Join mappings, transform/append sources, or derive a different query output | InfoBridge and its actual query outputs | A direct link that cannot supply the required dimensionality | the infobridge construction guide; INFOBRIDGE-TRANSFORM, bridge source/transform/query/reload/poll/consumer |
+| Show performance against a baseline | Integrated variance; keep current/baseline semantics and units | Grouped bars with only comparison assignments | the integrated variance guide; EMBEDDING, `comparison_chart` |
 | Explain each period's number | Text measure at the requested time grain | An outside-axis column if commentary must repeat each period | no bundled guide here; typed LongText input |
-| Keep one note alongside a row regardless of period | Supported visual text-column placement | A repeated period input chosen just from the word commentary | no bundled guide here, F05; resolve the placement branch |
+| Keep one note alongside a row regardless of period | Supported visual text-column placement | A repeated period input chosen just from the word commentary | no bundled guide here, TYPED-INPUTS; resolve the placement branch |
 | Maintain master records or driver-table rows | PowerTable with source, key and editable columns | A planning measure for record maintenance | the PowerTable modes guide; POWERTABLE |
 | Allocate a pool using weights | Allocation rule with target grain and total/missing-weight policy | Numeric parent-to-children distribution toggle | the measure-weighted distribution guide; RULES |
-| Explore a temporary what-if versus save separate versions | Sensitivity input versus persisted version Context | Assuming both are the native Scenario lifecycle | the context intelligence guide; SCENARIOS and F08 |
-| Require approvals or enforce access | The actual supported workflow/security implementation | Slicers, colors, labels or a Home explanation | F13/F25 contracts; guide-only branches remain explicit gaps |
+| Explore a temporary what-if versus save separate versions | Sensitivity input versus persisted version Context | Assuming both are the native Scenario lifecycle | the context intelligence guide; SCENARIOS and FILTER-CONTEXT |
+| Require approvals or enforce access | The actual supported workflow/security implementation | Slicers, colors, labels or a Home explanation | APPROVAL-STAGES/ACCESS-CONTROL contracts; guide-only branches remain explicit gaps |
 
 Check the directory for exact installed guide names and commands; the route output
 contains authoritative paths. A route selects what to read and execute, not a

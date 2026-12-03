@@ -26,7 +26,7 @@ class CurrentCFContractTests(unittest.TestCase):
   self.assertTrue(render(all_modules))
   for query in ('CF rules missing in Manage Rules','red arrows and unfavorable variance','create a new report with conditional formatting'):
    result=discover(query)
-   self.assertTrue(any(m['id'] in ('CONDITIONAL-FORMATTING','F15') for m in result['modules'][:3]))
+   self.assertTrue(any(m['id'] in ('CONDITIONAL-FORMATTING','VARIANCE-FORMATTING') for m in result['modules'][:3]))
    self.assertTrue(render(result))
 
  def test_current_wire_identity_selectors_references_and_complete_shape(self):

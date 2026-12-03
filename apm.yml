@@ -5,7 +5,7 @@
 #
 name: fabric-plan-skill
 version: 1.0.0
-description: Builds, validates and updates Microsoft Fabric Planning (Plan) applications from business requirements and a semantic model
+description: Builds, validates, updates Fabric Planning (Plan) apps from a business spec and semantic model
 author: Lumel Technologies Inc.
 license: MIT
 targets:

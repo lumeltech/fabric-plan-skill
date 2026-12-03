@@ -1,0 +1,104 @@
+audience: internal
+
+### Added
+
+- **`fabric-plan-skill` runtime and CLI.** `scripts/plan.py` exposes 49 subcommands over
+  `scripts/runtime/` (76 modules, Python standard library only). `scripts/tools/` holds the Node
+  helpers for LZ-UTF8 payloads, HTTPS on managed Windows and visual placement, and
+  `scripts/vendor/lzutf8/` the pinned library. `RUNTIME_CEILINGS` in `tests/test_package_policy.py`
+  fails any growth in modules, lines or subcommands that a pull request does not justify.
+- **Public-route transport.** `runtime.transport` sends only requests that match
+  `scripts/runtime/public_routes.json`, adds `x-ms-fabric-skill` to every request, poll and retry,
+  journals each write, and polls long-running operations on the public operation address, including
+  in tenants that return a regional host. The skill name it sends is read from the `SKILL.md` front
+  matter.
+- **Saved-definition readback.** `check-import-contract --readback`, `audit-definition` with
+  `--intent`, `--capture-intent` or `--home`, and the create flow in `provision` compare a saved
+  export with what was authored: fields, dashboard geometry and the Everyone Home layout. Sheets
+  resolve by record and visuals by identity, and numbers compare as decimals. A pass means the
+  definition kept the authored content, never that formulas evaluate, values persist or pages render.
+- **Everyone Home content.** `build_application` places the authored layout in
+  `planProperties.json` under `almHomeLayout.roles` for the `__everyone__` role. Role-specific
+  cards, order and priority stay local and are reported as not published.
+- **Blends and date-aware formulas.** `runtime.blend`, `runtime.attribute_formulas` and
+  `runtime.formula_intent`; `construct-native` builds `attribute-mapping`, `constant-mapping`,
+  `repeat-mapping` and `mapping-table`; `discover` reports a matched formula pattern.
+- **IBCS charts and pages.** Recipe codes C01–C13 and native chart templates, checked against each
+  template's buckets. The IBCS chart theme is opt-in per chart (`"theme": "ibcs"`); a chart that
+  names no theme follows the Plan theme.
+- **Connected recipes in one pass.** `usecase complete` composes links, formulas, commentary,
+  comparison charts and presentation locally. `usecase deliver` continues through an authorized
+  create, a saved export and authored-definition verification.
+- **Source-cache prerequisites.** Definition audits, saved verification and publication summaries
+  report From Sheets source-cache prerequisites upstream first, including hidden owners and
+  consumed reusable blend sources. No cache-initialization route was added.
+- **Packaging boundary.** `tests/stage_skill.py` stages the skill folder (`SKILL.md`,
+  `references/`, `scripts/`, `assets/`) and, with `--with-evals`, the eval specs and graders under
+  `tests/evals/`. The eval runner and the manual eval workflow stage through it.
+- **Scheduled schema check.** `.github/workflows/schema-drift.yml` compares the 21 pinned Plan
+  schemas with the publisher each week and fails on drift.
+- `assets/THIRD-PARTY-NOTICES.md` lists the vendored lzutf8 library, the xxHash translation, the
+  pinned schemas and the Arial glyph widths.
+
+### Changed
+
+- **Token set-up links the shared guidance.** `SKILL.md` has a Prerequisite Knowledge section with
+  the two `common/` authentication links, and `SKILL.md` and the REST guide keep only the
+  `FABRIC_TOKEN` contract. This reverses the earlier self-contained wording, which the quality
+  checker blocks.
+- **`SKILL.md` structure.** Mode selection and Terminal write tables are present. The description
+  is 288 characters with no `Triggers:` list, which is what the `fabric-skills` bundle had room for
+  when measured on 2 Dec 2026. The 11,000-byte cap on `SKILL.md` is replaced by the checker's own
+  8,000-token warning line.
+- **Routing.** Catalog modules have descriptive ids instead of feature codes, and equal scores
+  resolve in the catalog's `tieOrder`, so the rename changed no ranking. `discover` returns the top
+  3 matches unless `--limit N` or `--all` asks for more. A test keeps the `SKILL.md` guide menu,
+  the catalog and `references/` in step.
+- **Guides run commands, not Python.** `construct-native` gains ten kinds (`blend-from-visuals`,
+  `attribute-refs`, `dimension-hash`, `home-layout`, `query-fields`, `visual-type`, `chart-theme`,
+  `plan-theme`, `chart-style` and `chart-filter-audit`), and an `--authored` option that passes the
+  build's `construction.json` to a kind that reads it. No guide shows Python to write any more, and
+  every catalog action names a command. `runtime.sql_definition.read_sql_project` still has no
+  command, because it needs a live client.
+- **Evals carry three layers.** Every stimulus in the smoke, full and connected specs has the Layer
+  0 graders, a `tool-calls` grader and a `program` verifier. The full eval has 14 stimuli, one per
+  capability group, including a three-turn build. `offline_grader.py` checks the artefact each
+  offline case asked for and that nothing was sent to a workspace. The restructured specs have not
+  been linted with Vally or run against a model, and their budgets are unmeasured.
+- **Guides are named by topic.** The former `-part-02` and `-part-03` files are
+  `roll-forward-worked-cases`, `planning-date-period-lookups`, `planning-date-moving-windows`,
+  `planning-date-period-keys`, `intelligence-workspace-acceptance` and
+  `connected-powertable-auditing-delivery`. Their content is unchanged, so the preservation hashes
+  still match.
+- **Capability gaps ledger.** Each entry of `assets/catalog/api-contract-gaps.json` says what is
+  unavailable and what to use instead. The lists of unbundled documents and unrouted modules are
+  gone.
+- **Aggregation names.** Aliases fold toward the live product names: `avg` to `average`, `min` to
+  `minimum` and `max` to `maximum`. `public_schema_view` maps them back only for the pinned
+  `Planning/Properties` schema, which still enumerates `min` and `max`.
+- **Schema checks recognise reviewed native extensions.** Object-form `homeLayout` and
+  `almHomeLayout`, measure-backed numeric bounds and the reviewed dashboard visual types report
+  `passed-native-extension` instead of a blocking conflict. The authored payload is unchanged.
+- Plain dashboard column charts save the `COLUMN_VERTICAL` template Fabric already loads them with.
+  Chart styles write data labels without a feature switch; chart background, global font and
+  variance labels are not written.
+
+### Removed
+
+- Blank create, rename and delete of a Plan item. `plan-cli` owns them, and this skill hands those
+  requests over. For the same reason the copy-an-existing-Plan route was not ported: it starts with
+  a blank create, a rename and a delete.
+- `runtime.export_lineage`, `runtime.readback` and helper functions that no command reached.
+
+### Fixed
+
+- `provision` refuses a destination file with no Plan `name`, or a blank one, before any request
+  is sent.
+- Ordinary Plans no longer include an unrequested empty InfoBridge graph.
+- Attribute registrations survive resumable provisioning, and publishing rejects a changed resume
+  target and requires write approval.
+- `validate_plan` refuses an `aggregationType` outside the live product set on every
+  `PivotAssignment`, including the copies a filter card nests in `superFilterAssignments`.
+- `repair-planning-properties` folds brownfield `min`, `max` and `avg` aliases to the live names
+  and keeps existing `measureGuid` and formula references.
+- The native stacked area chart accepts only an actual and a forecast, as its template does.

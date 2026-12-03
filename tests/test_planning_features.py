@@ -336,8 +336,8 @@ class Routing(unittest.TestCase):
         self.assertLessEqual(self.ACTIONS,set(modules['DEFINITION-CONTRACTS']['operations']))
         self.assertEqual({data['actions'][a]['phase'] for a in self.ACTIONS},{'local'})
         self.assertIn('powertable-approvals',modules['POWERTABLE']['operations'])
-        self.assertEqual(modules['F13']['operations'],[])
-        for module in ('DEFINITION-CONTRACTS','F13'):
+        self.assertEqual(modules['APPROVAL-STAGES']['operations'],[])
+        for module in ('DEFINITION-CONTRACTS','APPROVAL-STAGES'):
             self.assertNotRegex(modules[module]['limitations'],r'No constructor ships|not implemented by this package')
         guide=(ROOT/'references/definition-part-contracts.md').read_text(encoding='utf-8')
         self.assertNotIn('has no constructor for',guide)

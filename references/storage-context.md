@@ -45,17 +45,20 @@ through transforms, grouping and append. Resolve actual output IDs from current
 metadata. An opaque OneLake query ID and a Fabric SQL numeric binding ID remain
 different supported identity profiles; context semantics do not change by mode.
 
-```python
-from runtime.storage_context import query_contract, require_query
-from runtime.consumer_bindings import numeric_output_fields
-
-# Fresh owner properties and selected output metadata, not previous report IDs.
-proof = query_contract(current_query, current_source_owner_properties,
-                       {"Version[Number]": actual_version_output_id})
-fields = numeric_output_fields(current_query, storage_context=proof)
-# Supply fields as application_spec['queryFields'] for Planning construction.
-# The builder compares the proof with the constructed destination context.
+```json
+{"query": "<the current query record>",
+ "source_owners": ["<fresh properties of each source owner>"],
+ "output_map": {"Version[Number]": "<actual version output ID>"}}
 ```
+
+```sh
+python scripts/plan.py construct-native query-fields --input query-fields.request.json --out query-fields.json
+```
+
+Use fresh owner properties and selected output metadata, not previous report IDs. The result
+holds the `storageContext` proof and the typed `queryFields`. Supply `queryFields` as the
+application spec's `queryFields`; the builder compares the proof with the constructed
+destination context.
 
 The map must include every Context field, each mapped to a distinct selected
 query dimension. Multi-source queries require matching source context. This

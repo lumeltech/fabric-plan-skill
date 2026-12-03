@@ -19,11 +19,9 @@ set -euo pipefail
 VALLY_VERSION="0.20.0"
 COPILOT_SDK_VERSION="1.0.34"   # imported directly by the model check below
 SKILL_NAME="fabric-plan-skill"
-# Shipped files only (package-manifest.json runtime-required + examples).
-SHIPPED="SKILL.md README.md LICENSE apm.yml references scripts assets"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONFIG="$ROOT/tests/evals/local.config.json"
-GRADER="$ROOT/tests/evals/_graders/connected_grader.py"
+GRADER="$ROOT/tests/evals/_graders/$SKILL_NAME/connected_grader.py"
 VALLY_HOME="${FABRIC_PLAN_VALLY_HOME:-$HOME/.cache/$SKILL_NAME/vally-$VALLY_VERSION}"
 
 step() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
@@ -160,8 +158,7 @@ fi
 # rubrics, grader patterns and connected grader must stay out of the agent's reach.
 stage="$(mktemp -d "${TMPDIR:-/tmp}/$SKILL_NAME-evals.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
-mkdir -p "$stage/skills/$SKILL_NAME"
-(cd "$ROOT" && rsync -aR --exclude __pycache__ --exclude '*.pyc' $SHIPPED "$stage/skills/$SKILL_NAME/")
+python3 "$ROOT/tests/stage_skill.py" --out "$stage" >/dev/null || fail "the staged skill folder is not clean (python3 tests/stage_skill.py --out DIR shows why)"
 [ ! -e "$stage/skills/$SKILL_NAME/tests" ] || fail "tests/ must not be staged into the skill"
 
 [ "$dry_run" = 1 ] && { step "Summary"; echo "${summary[*]} · setup ok (dry run)"; exit 0; }

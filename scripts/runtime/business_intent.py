@@ -8,26 +8,26 @@ import copy
 from .discovery import catalog
 
 ROUTES={
- 'shared-assumption':(['F20','F05'],['anchor-construct'],['measure','sheetGrain','rowDimensions','columnDimensions','eligibleScope','aggregation','distribution','consumers','displayAtAllLevels']),
- 'display-anchor':(['F20','F12'],['anchor-construct'],['measure','sheetGrain','rowDimensions','columnDimensions','consumers','displayAtAllLevels']),
+ 'shared-assumption':(['ANCHOR-MEASURES','TYPED-INPUTS'],['anchor-construct'],['measure','sheetGrain','rowDimensions','columnDimensions','eligibleScope','aggregation','distribution','consumers','displayAtAllLevels']),
+ 'display-anchor':(['ANCHOR-MEASURES','MEASURE-ROLES'],['anchor-construct'],['measure','sheetGrain','rowDimensions','columnDimensions','consumers','displayAtAllLevels']),
  'time-intelligence':(['TIME-INTELLIGENCE','FORMULAS'],['planning-time-column','formula'],['source','period','cutoffScope','cutoffControl','cutoff','aggregation','missingPolicy']),
- 'one-time-column':(['TIME-INTELLIGENCE','F05'],['input','formula'],['kind','grain','placement','storageContext']),
- 'editable-value':(['F05'],['input'],['unit','grain','default']),
- 'conditional-input':(['F30'],['input','forecast'],['target','condition','expression','scope']),
- 'calculated-value':(['FORMULAS','F02'],['formula'],['expression','inputs','aggregation']),
- 'rolling-forecast':(['F09','TIME-INTELLIGENCE'],['forecast'],['actuals','grain','openPeriod','openDefault','timezone']),
- 'balance-roll-forward':(['ROLL-FORWARD','FORMULAS','F09','F12','F01'],['roll-forward-presentation','planning-totals','formula'],['grain','calendar','unit','seedAuthority','movements','signConvention','forecastCutoff','editableFields','dependencyStrategy','aggregation']),
+ 'one-time-column':(['TIME-INTELLIGENCE','TYPED-INPUTS'],['input','formula'],['kind','grain','placement','storageContext']),
+ 'editable-value':(['TYPED-INPUTS'],['input'],['unit','grain','default']),
+ 'conditional-input':(['FORMULA-BASED-INPUT'],['input','forecast'],['target','condition','expression','scope']),
+ 'calculated-value':(['FORMULAS','AGGREGATION-AND-TOTALS'],['formula'],['expression','inputs','aggregation']),
+ 'rolling-forecast':(['ROLLING-FORECAST','TIME-INTELLIGENCE'],['forecast'],['actuals','grain','openPeriod','openDefault','timezone']),
+ 'balance-roll-forward':(['ROLL-FORWARD','FORMULAS','ROLLING-FORECAST','MEASURE-ROLES','SHEET-LAYOUT'],['roll-forward-presentation','planning-totals','formula'],['grain','calendar','unit','seedAuthority','movements','signConvention','forecastCutoff','editableFields','dependencyStrategy','aggregation']),
  'sheet-forecast-rollup':(['BLEND-DIMENSION-MAPPING'],['planning-blend'],['sources','targetVisual','memberDimension','measureToMember','matchDimensions']),
- 'sheet-attribute-rollup':(['PLANNING-ATTRIBUTE-ROLLUP','F19'],['resolve-measure-binding','planning-attribute-mapping'],['sourceVisual','sourceMeasure','targetVisual','targetDimensions','attributeDimension','attributeTable','attributeColumn']),
- 'reuse-values':(['F19'],['resolve-measure-binding'],['sourceOrigin','source','targetGrain','transformation','grainCompatibility']),
- 'commentary':(['F05','TIME-INTELLIGENCE'],['input'],['grain','placement']),
- 'comparison':(['F15'],['resolve-measure-binding'],['current','baseline','grain','difference','favorableDirection','unit']),
- 'conditional-format':(['CONDITIONAL-FORMATTING','F15'],['build','format-matrix'],['target','condition','meaning']),
+ 'sheet-attribute-rollup':(['PLANNING-ATTRIBUTE-ROLLUP','LINKED-VALUES'],['resolve-measure-binding','planning-attribute-mapping'],['sourceVisual','sourceMeasure','targetVisual','targetDimensions','attributeDimension','attributeTable','attributeColumn']),
+ 'reuse-values':(['LINKED-VALUES'],['resolve-measure-binding'],['sourceOrigin','source','targetGrain','transformation','grainCompatibility']),
+ 'commentary':(['TYPED-INPUTS','TIME-INTELLIGENCE'],['input'],['grain','placement']),
+ 'comparison':(['VARIANCE-FORMATTING'],['resolve-measure-binding'],['current','baseline','grain','difference','favorableDirection','unit']),
+ 'conditional-format':(['CONDITIONAL-FORMATTING','VARIANCE-FORMATTING'],['build','format-matrix'],['target','condition','meaning']),
  'storage-identity':(['DIMENSION-ID'],['leaf-key-mapping','mapping'],['leaf','idField','ancestorDependency']),
  'master-data-maintenance':(['POWERTABLE'],['powertable','table-source'],['source','key','editableColumns']),
  'allocation':(['RULES'],['rule'],['source','targetGrain','weights','missingWeights','totalRule']),
- 'approval':(['F13'],[],['scope','stages']),
- 'access-control':(['F25'],[],['scope','audience','policy']),
+ 'approval':(['APPROVAL-STAGES'],[],['scope','stages']),
+ 'access-control':(['ACCESS-CONTROL'],[],['scope','audience','policy']),
  'scenario':(['SCENARIOS'],['input','filters','build'],['behavior','scope']),
  'navigation':([],[],['destinations'])
 }
@@ -53,18 +53,18 @@ def plan_intent(brief):
         if kind=='reuse-values':
             origin=details.get('sourceOrigin');transform=details.get('transformation');grain=details.get('grainCompatibility')
             if origin=='semantic' and transform=='direct':
-                mids=['F21'];ops=['resolve-measure-binding'];notes.append('Reuse the original PowerBI assignment, not its Native Planning companion as From Sheets.')
+                mids=['MEASURE-BINDINGS'];ops=['resolve-measure-binding'];notes.append('Reuse the original PowerBI assignment, not its Native Planning companion as From Sheets.')
             elif transform in ('join','merge','append','sql','aggregate'):
-                mids=['F18'];ops=['bridge-source','bridge-'+('construct-query' if transform=='aggregate' else transform),'bridge-consumer']
+                mids=['INFOBRIDGE-TRANSFORM'];ops=['bridge-source','bridge-'+('construct-query' if transform=='aggregate' else transform),'bridge-consumer']
                 notes.append('Resolve transformed query outputs before assigning InfoBridge IDs. A saved graph does not prove refresh or materialization.')
             elif origin=='query' and transform=='direct':
-                mids=['F18'];ops=['bridge-consumer','resolve-measure-binding']
+                mids=['INFOBRIDGE-TRANSFORM'];ops=['bridge-consumer','resolve-measure-binding']
             elif origin=='sheet' and transform=='direct' and grain in ('same','coarser-compatible'):
                 notes.append('Link the produced input/Forecast/formula output at its resolved source ID; do not duplicate inputs.')
             elif origin and transform:
                 needs.append('Resolve supported source/transformation/grain combination before linking')
         if kind in ('shared-assumption','display-anchor'):
-            if modules['F20'].get('authoringEnabled') is False:
+            if modules['ANCHOR-MEASURES'].get('authoringEnabled') is False:
                 ops=[]
                 needs.append('Anchor authoring is disabled by the selected package policy; guidance and examples remain available')
             notes.append('Anchor at the independent business decision grain; omitted axes mean All/Total. Retain formula/native calculation and input identity. Hide repeated instances with display_at_all_levels=false, not visible=false or deleted data.')
@@ -90,7 +90,7 @@ def plan_intent(brief):
             notes.append('If the result is a balance carried between periods, also decompose a balance-roll-forward outcome; extending a forecast horizon alone is not a balance bridge.')
             notes.append('Native Forecast is appropriate for actuals-controlled closed periods plus editable open periods; dates, growth formula and time grain are request-specific.')
         if kind in ('editable-value','rolling-forecast','commentary'):
-            notes.append('New editable inputs default explicitly to ReadAndEdit. Route business lock/unlock conditions to F30 with a real BasedOnFormula expression; preserve existing locks on scoped repairs.')
+            notes.append('New editable inputs default explicitly to ReadAndEdit. Route business lock/unlock conditions to FORMULA-BASED-INPUT with a real BasedOnFormula expression; preserve existing locks on scoped repairs.')
         if kind=='conditional-input':
             notes.append('Write a positive Boolean eligibility expression using current source identities in allow_input.BasedOnFormula; this is separate from defaults, on-change actions, Forecast closure and access permissions.')
         if kind=='conditional-format':

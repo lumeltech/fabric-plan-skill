@@ -33,12 +33,15 @@ weighting measure with `SelfMeasure`, `SelfWeight`, or a parent-input distributi
 
 Choose Column or Row according to the requested behavior, not the layout.
 
-```python
-from runtime.rule_factories import measure_weighted_rule
-payload = measure_weighted_rule(
-    logical_id=logical_rule_id, name="Allocate using budget weights",
-    target_measures=["target"], weight_measure="budget", measure_ids=owner_ids,
-    axis="Column", rows="All", columns="All")
+```json
+{"logical_id": "<logical rule ID>", "name": "Allocate using budget weights",
+ "target_measures": ["target"], "weight_measure": "budget",
+ "measure_ids": {"target": "<target measure ID>", "budget": "<budget measure ID>"},
+ "axis": "Column", "rows": "All", "columns": "All"}
+```
+
+```sh
+python scripts/plan.py construct-native weighted-rule --input weighted-rule.request.json --out rule.payload.json
 ```
 
 The lower-level helper is `distribute_columns_by_measure(measure_id)`, accepted

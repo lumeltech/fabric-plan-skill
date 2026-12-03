@@ -25,3 +25,9 @@ def generate_dimension_hash(row_ids, col_ids):
         for value in ids:
             native_id(value)
     return format(xxh3('-'.join(row_ids) + '__' + '-'.join(col_ids)), 'x')
+
+
+def layout_identity(row_field_ids, column_field_ids):
+    """Native IDs of the ordered Pivot fields on each axis, and the layout hash they produce."""
+    rows, columns = ([generate_dimension_id(key) for key in axis] for axis in (row_field_ids, column_field_ids))
+    return {'rows': rows, 'columns': columns, 'layoutHash': generate_dimension_hash(rows, columns)}

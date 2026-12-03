@@ -1,6 +1,6 @@
 ---
 name: fabric-plan-skill
-description: "Builds, validates and updates Microsoft Fabric Planning (Plan) applications from business requirements and a semantic model: Planning sheets, forecasts, connected planning, PowerTables and IBCS dashboards. For an empty Plan, rename, delete, inspect-only or narrating visuals, use plan-cli; for standalone Power BI reports, powerbi-report-cli. Triggers: Fabric Planning app, planning sheet, budget or forecast plan."
+description: "Builds, validates, updates Fabric Planning (Plan) apps from a business spec and semantic model: budget and forecast sheets, connected planning, PowerTables, IBCS dashboards. For empty Plans, rename, delete, inspect-only or narration use plan-cli; for Power BI reports, powerbi-report-cli."
 ---
 
 > **Telemetry — MANDATORY.** Every `api.fabric.microsoft.com` call must carry
@@ -11,7 +11,14 @@ description: "Builds, validates and updates Microsoft Fabric Planning (Plan) app
 
 Run the Python CLI as `python scripts/plan.py` from this skill's root directory; data files live under `assets/`. Use a separate task directory for inputs, generated definitions and readbacks. Python 3.11+ and Node.js 24+ are required for the full offline workflow. The bundled client adds the telemetry header to every request, poll and retry, and the value identifies this skill only — never tenant, workspace, report, user or credential data.
 
-A live command reads its token from the environment variable named by the destination's `tokenEnvironment` (normally `FABRIC_TOKEN`), issued for `https://api.fabric.microsoft.com`: for example `az login`, then `export FABRIC_TOKEN="$(az account get-access-token --resource https://api.fabric.microsoft.com --query accessToken -o tsv)"`. A token never comes from a file. Service principals and token expiry are covered in [Fabric Plan REST operations](references/plan-rest-api.md).
+## Prerequisite Knowledge
+
+Shared Fabric guidance this skill relies on and does not repeat. The paths resolve when it is installed under `skills/` in skills-for-fabric; in a standalone copy, read the same files in the public `microsoft/skills-for-fabric` repository.
+
+- [COMMON-CORE.md § Authentication & Token Acquisition](../../common/COMMON-CORE.md#authentication--token-acquisition) — token audience and identity types.
+- [COMMON-CLI.md § Authentication Recipes](../../common/COMMON-CLI.md#authentication-recipes) — sign-in for users and service principals.
+
+Token contract for this skill: a live command reads its token from the environment variable named by the destination's `tokenEnvironment` (normally `FABRIC_TOKEN`), issued for `https://api.fabric.microsoft.com`. A token never comes from a file; local and offline commands need none. Expiry and resuming are covered in [Fabric Plan REST operations](references/plan-rest-api.md).
 
 ## Must/Prefer/Avoid
 
@@ -37,11 +44,25 @@ A live command reads its token from the environment variable named by the destin
 - **Extension or repair:** export the named Plan, patch only the requested parts and dependencies, validate locally, then update only after the reviewed baseline still matches.
 - **Unsupported capability:** state that the requested operation has no public Fabric Plan API and identify the missing supported route without proposing a private workaround.
 
-## Choose the scope before building
+## Mode selection
 
-- **New Plan:** build from current model metadata and the business spec. Home is publicly visible: the authored Everyone Home layout travels in the definition the public create publishes and the create flow reads it back from the saved definition. Role-specific Home content can be prepared locally but never published. This package's own completeness baseline applies, with no switch to decline it.
-- **Extension or repair:** patch a fresh, complete export of the named Plan rather than rebuilding it from the model, and preserve everything outside the requested change and its dependencies. Stop when required retention cannot be verified.
-- **Inspection or design:** do not mutate the workspace, and distinguish a proposed change from a saved or verified one. A request only to inspect or summarize a saved Plan belongs to plan-cli.
+Every mode here is definition authoring; choose the row before building.
+
+| Mode | Request | Rule |
+|---|---|---|
+| New Plan | Build a Plan from current model metadata and the business spec | Home is publicly visible: the authored Everyone Home layout travels in the definition the public create publishes and the create flow reads it back from the saved definition. Role-specific Home content can be prepared locally but never published. This package's own completeness baseline applies, with no switch to decline it. |
+| Extension or repair | Change a saved Plan | Patch a fresh, complete export of the named Plan rather than rebuilding it from the model, and preserve everything outside the requested change and its dependencies. Stop when required retention cannot be verified. |
+| Inspection or design | Review or propose without writing | Do not mutate the workspace, and distinguish a proposed change from a saved or verified one. A request only to inspect or summarize a saved Plan belongs to plan-cli. |
+
+## Terminal write -- the step you must not skip
+
+A built and validated candidate is not a completed create or update. A writing mode ends with exactly one state-changing call, made with explicit write authorization, and its readback.
+
+| Mode | Terminal write |
+|---|---|
+| New Plan | The public create with the complete definition: `provision`, which reads the saved definition back into `saved-verification.json`, or `api create` followed by `api export`. |
+| Extension or repair | `api update` (`updateDefinition`) once the reviewed baseline still matches, confirmed by a fresh `api export` compared with the intended change. |
+| Inspection or design | None — this mode is read-only. |
 
 ## Execution
 
@@ -67,16 +88,16 @@ Choose a reference directly; the list is a menu, not a reading sequence.
 | Add or check definition parts (writeback, inserted-row, scenario, row-template, approval, cube) | [Definition part layout](references/definition-part-layout.md), [part contracts](references/definition-part-contracts.md) |
 | Route a business request to a worked recipe | [Business authoring](references/adaptive-business-authoring.md), [five use-case recipes](references/five-usecase-recipes.md) |
 | Apply this skill's authoring baseline | [Application defaults](references/application-defaults.md), [Home layout fit](references/home-layout-fit.md), [report defaults](references/report-presentation-defaults.md), [native typography](references/native-typography.md) |
-| Keep a definition sound and repair consumers | [Planning integrity](references/planning-integrity.md), [consumer repair](references/consumer-repair.md), [filter context](references/context-intelligence.md), [workspace acceptance and layout](references/context-intelligence-part-02.md) |
+| Keep a definition sound and repair consumers | [Planning integrity](references/planning-integrity.md), [consumer repair](references/consumer-repair.md), [filter context](references/context-intelligence.md), [workspace acceptance and layout](references/intelligence-workspace-acceptance.md) |
 | Configure measures and embedded dashboards | [Planning measures](references/planning-measures.md), [presentation](references/planning-presentation.md) |
 | Build trees or cover dashboard visual types | [Visual type coverage](references/intelligence-visual-types.md) |
 | IBCS charts, pages and chart labels | [IBCS charts and dashboards](references/ibcs-charts.md), [Chart styling](references/chart-styling.md) |
 | Reuse a saved view as a reference definition | [Saved view reference](references/saved-view-reference.md) |
-| Plan over time | [Forecast](references/forecast-authoring.md), [roll-forward balances (short default)](references/roll-forward-authoring.md), [formula equality](references/formula-equality.md). Full cases: [formula principles](references/roll-forward-formula-patterns.md), [worked cases](references/roll-forward-formula-patterns-part-02.md). |
-| Author a date-aware measure (prior period, moving window, range, eligibility gate) | [Planning date formulas](references/planning-date-formulas.md). Full cases: [business use](references/planning-date-business-use-cases.md), [moving windows](references/planning-date-business-use-cases-part-02.md), [period keys](references/planning-date-business-use-cases-part-03.md). |
+| Plan over time | [Forecast](references/forecast-authoring.md), [roll-forward balances (short default)](references/roll-forward-authoring.md), [formula equality](references/formula-equality.md). Full cases: [formula principles](references/roll-forward-formula-patterns.md), [worked cases](references/roll-forward-worked-cases.md). |
+| Author a date-aware measure (prior period, moving window, range, eligibility gate) | [Planning date formulas](references/planning-date-formulas.md). Worked prompts: [period lookups and offsets](references/planning-date-period-lookups.md), [moving windows and ranges](references/planning-date-moving-windows.md), [period keys and conditions](references/planning-date-period-keys.md). |
 | Roll up forecasts across sheets | [Blend dimension mapping](references/blend-dimension-mapping.md), [blend use cases](references/blend-use-cases.md), [connected planning examples](references/connected-planning-examples.md), [attribute formulas](references/attribute-formulas.md) |
 | Connect or author PowerTable data | [PowerTable modes](references/powertable.md), [lookup source metadata](references/powertable-lookup-source-metadata.md), [SQL definition discovery](references/sql-definition-discovery.md), [deferred connections](references/maintenance-deferred-connection.md) |
-| Connect other sources | [InfoBridge](references/infobridge-construction.md), [planning-source identity](references/infobridge-planning-identity.md), [connected construction](references/connected-construction.md), [connected delivery](references/connected-construction-part-02.md) |
+| Connect other sources | [InfoBridge](references/infobridge-construction.md), [planning-source identity](references/infobridge-planning-identity.md), [connected construction](references/connected-construction.md), [PowerTable columns, auditing and delivery](references/connected-powertable-auditing-delivery.md) |
 | Read OneLake values and query consumers | [Linked values](references/onelake-linked-values.md), [query consumers](references/onelake-query-consumers.md) |
 | Design input and allocations | [Editability](references/input-editability.md), [numeric constraints](references/numeric-input-constraints.md), [anchor measures](references/anchor-measures.md), [anchor business cases](references/anchor-business-cases.md), [measure-weighted distribution](references/measure-weighted-distribution.md) |
 | Bind and aggregate measures | [Measure sources](references/measure-source-bindings.md), [numeric Values](references/numeric-column-values.md), [dimension leaf keys](references/dimension-leaf-keys.md), [dimension hashing](references/dimension-hashing.md), [storage context](references/storage-context.md), [totals](references/planning-totals-defaults.md) |

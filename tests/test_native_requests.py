@@ -1,0 +1,185 @@
+"""Request kinds that let a guide say "run this" where it used to show Python to write."""
+import sys, pathlib; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'scripts'))  # runtime/ importable under unittest and pytest
+import contextlib
+import io
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from runtime.attribute_formulas import attribute_ref
+from runtime.blend import blend_application, validate_blend_references
+from runtime.codec import load, save
+from runtime.consumer_bindings import numeric_output_fields
+from runtime.dimension_hash import generate_dimension_hash
+from runtime.home_fit import audit_home_fit, readable_home_layout
+from runtime.planning_presentation import build_application
+from runtime.storage_context import query_contract
+from runtime.surfaces import home_item
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def construct(kind, request, authored=None):
+    """Run `plan.py construct-native <kind>` in this process and return what it wrote."""
+    import plan
+
+    with tempfile.TemporaryDirectory() as folder:
+        folder = Path(folder)
+        save(folder / 'request.json', request)
+        argv = ['plan.py', 'construct-native', kind, '--input', str(folder / 'request.json'),
+                '--out', str(folder / 'out.json')]
+        if authored is not None:
+            save(folder / 'construction.json', authored)
+            argv += ['--authored', str(folder / 'construction.json')]
+        with patch.object(sys, 'argv', argv), contextlib.redirect_stdout(io.StringIO()):
+            plan.main()
+        return load(folder / 'out.json')
+
+
+class NativeRequestKinds(unittest.TestCase):
+    def test_dimension_hash_returns_native_ids_and_the_layout_hash(self):
+        result = construct('dimension-hash', {
+            'row_field_ids': ['DimProduct[Manufacturer]', 'DimProduct[ColorName]'],
+            'column_field_ids': ['Date[Year]', 'Date[Quarter Name]']})
+        self.assertEqual(result['rows'], ['14835107197258497178', '8441616133237296584'])
+        self.assertEqual(result['columns'], ['11664616959742279520', '12377755039553282686'])
+        self.assertEqual(result['layoutHash'], generate_dimension_hash(result['rows'], result['columns']))
+        # An empty axis is valid, and moving a field to the other axis changes the hash.
+        moved = construct('dimension-hash', {'row_field_ids': [], 'column_field_ids': [
+            'DimProduct[Manufacturer]', 'DimProduct[ColorName]', 'Date[Year]', 'Date[Quarter Name]']})
+        self.assertEqual(moved['rows'], [])
+        self.assertNotEqual(moved['layoutHash'], result['layoutHash'])
+        with self.assertRaises(TypeError):
+            construct('dimension-hash', {'row_field_ids': [7], 'column_field_ids': []})
+
+    def test_attribute_refs_returns_one_operand_per_registration(self):
+        ids = ['10000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002']
+        result = construct('attribute-refs', {'item_ids': ids})
+        self.assertEqual(result, {item: attribute_ref(item) for item in ids})
+        self.assertTrue(all(operand.startswith('Attr_') for operand in result.values()))
+        with self.assertRaises(ValueError):
+            construct('attribute-refs', {'item_ids': ['not-a-registration-id']})
+
+    def test_home_layout_builds_the_readable_layout_and_reports_its_fit(self):
+        items = [
+            {'kind': 'text', 'title': 'Sales forecast',
+             'description': 'Review sales by region and product, then update the monthly forecast.'},
+            {'kind': 'preview-cards', 'columns': 3},
+        ]
+        result = construct('home-layout', {'items': items})
+        expected = readable_home_layout([home_item(**item) for item in items])
+        # Item and row IDs are allocated fresh on each construction, so compare the shape.
+        self.assertEqual(len(result['layout']['items']), len(expected['items']))
+        self.assertEqual([(row['widths'], row['height'], len(row['itemIds'])) for row in result['layout']['rows']],
+                         [(row['widths'], row['height'], len(row['itemIds'])) for row in expected['rows']])
+        self.assertTrue(result['fit']['passed'])
+        self.assertEqual(result['fit']['issues'], audit_home_fit(expected)['issues'])
+        # A stated content width reaches both the constructor and the audit.
+        narrow = construct('home-layout', {'items': items, 'content_width_px': 400})
+        self.assertIn('passed', narrow['fit'])
+
+    def test_visual_type_names_a_tree_and_leaves_other_types_unnamed(self):
+        tree = construct('visual-type', {'props': {'chartType': 'ORGANIZATION_TREE',
+                                                    'visualState': {'chartType': 'ORGANIZATION_TREE'}}})
+        self.assertEqual((tree['family'], tree['visual_type']), ('tree', 'Organizational tree'))
+        self.assertIsNone(construct('visual-type', {'props': {'chartType': 'A_TYPE_NOT_NAMED_HERE'}}))
+
+    def test_query_fields_carry_the_storage_context_they_were_proven_under(self):
+        query = {'id': 'Qfresh', 'sourceId': 'current-source', 'name': 'Saved Plan Outputs',
+                 'meta': {'selectedMeasures': [{'id': '18446744073709551614', 'name': 'PlanPay', 'type': 'DOUBLE'}]}}
+        owners = [{'rows': ['Region[Region]'], 'columns': ['Period[Month]'], 'context': []}]
+        result = construct('query-fields', {'query': query, 'source_owners': owners, 'output_map': {}})
+        proof = query_contract(query, owners, {})
+        self.assertEqual(result['storageContext'], load_round_trip(proof))
+        self.assertEqual(result['queryFields'],
+                         load_round_trip(numeric_output_fields(query, storage_context=proof)))
+        self.assertEqual(result['queryFields'][0]['storageContext'], result['storageContext'])
+
+    def test_blend_from_visuals_reads_the_authored_application_and_composes_the_blend(self):
+        built = build_application(load(ROOT / 'assets/fixtures/model.json'),
+                                  load(ROOT / 'assets/fixtures/finance-spec.json'))
+        target, source = built['identities'][:2]
+        path = f"sheets/{target['sheetId']}/visuals/{target['visualId']}/properties.json"
+        axes = [field['id'] for field in built['raw'][path]['properties']['pivotAssignments']
+                if field.get('bucketId') in ('rows', 'columns')]
+        key = next(iter(source['measures']))
+        rules = {axis: {'method': 'match'} for axis in axes}
+        rules[axes[0]] = {'method': 'byMeasure', 'measureToMember': {key: 'All'}}
+        request = {'name': 'Composed forecast', 'blend_id': 'bm_request', 'target_visual_id': target['visualId'],
+                   'sources_by_visual': {source['visualId']: {'measures': [key], 'rules': rules}}, 'order': 9}
+
+        result = construct('blend-from-visuals', request, authored=built)
+
+        self.assertEqual(set(result), {'part', 'assignment', 'construction'})
+        self.assertEqual(result['assignment']['sourceId'], 'bm_request')
+        self.assertEqual(validate_blend_references(result['construction']['raw']),
+                         {'assigned': 1, 'definitions': 1, 'mappings': 1})
+        direct = blend_application(built, **request)
+        self.assertEqual(result['part'], load_round_trip(direct['part']))
+        # Without the authored application there is nothing to resolve the visuals against.
+        with self.assertRaises(TypeError):
+            construct('blend-from-visuals', request)
+
+
+class ChartAndThemeRequestKinds(unittest.TestCase):
+    """Kinds that run a callable the guides used to tell the agent to call from Python."""
+
+    WATERFALL = {'visualType': 50, 'chartType': 'COLUMN_WATERFALL_VERTICAL',
+                 'visualState': {'chartType': 'COLUMN_WATERFALL_VERTICAL', 'reportMode': True},
+                 'pivotAssignments': [
+                     {'bucketId': 'axis', 'dataRoleType': 'Grouping', 'name': 'Product', 'id': 'financials[Product]'},
+                     {'bucketId': 'AC', 'dataRoleType': 'Measure', 'name': ' Sales', 'customName': 'Sales'},
+                     {'bucketId': 'PY', 'dataRoleType': 'Measure', 'name': 'Gross Sales', 'customName': 'Gross Sales'}]}
+
+    def test_chart_theme_gives_an_exported_chart_the_ibcs_theme(self):
+        from runtime.ibcs_charts import apply_chart_theme
+
+        result = construct('chart-theme', {'properties': self.WATERFALL})
+        self.assertEqual(result, load_round_trip(apply_chart_theme(self.WATERFALL)))
+        self.assertNotEqual(result, load_round_trip(self.WATERFALL))
+        with self.assertRaises(ValueError):
+            construct('chart-theme', {'properties': self.WATERFALL, 'theme': 'dark'})
+
+    def test_plan_theme_changes_the_type_and_keeps_the_other_members(self):
+        exported = {'properties': {'theme': {'type': 1, 'palette': 'kept'}, 'homeLayout': {'show': True}}}
+        result = construct('plan-theme', {'plan_properties': exported, 'theme': 'ibcs'})
+        self.assertEqual(result['properties']['theme'], {'type': 5, 'palette': 'kept'})
+        self.assertEqual(result['properties']['homeLayout'], {'show': True})
+        with self.assertRaises(ValueError):
+            construct('plan-theme', {'plan_properties': exported, 'theme': 'not-a-theme'})
+
+    def test_chart_style_writes_data_labels_and_reads_back(self):
+        from runtime.chart_styling import apply_chart_style, data_labels
+
+        style = {'dataLabels': {'all': {'bold': True}}}
+        result = construct('chart-style', {'properties': self.WATERFALL, 'style': style})
+        self.assertEqual(result, load_round_trip(apply_chart_style(self.WATERFALL, style)))
+        self.assertIsNotNone(data_labels(result))
+
+    def test_chart_filter_audit_reports_the_visible_field_cards(self):
+        from runtime.chart_filters import audit_chart_filters, ensure_chart_filters
+
+        def field(name):
+            key = 'Facts[' + name + ']'
+            return {'id': key, 'sourceId': key, 'columnName': name, 'tableName': 'Facts', 'sourceType': 'PowerBI',
+                    'columnType': 'Column', 'dataType': 'Double', 'dataRoleType': 'Measure', 'bucketId': 'AC',
+                    'order': 0, 'customName': 'Displayed ' + name, 'aggregationType': 'sum'}
+
+        props = {'pivotAssignments': [field('Revenue'), field('Units')]}
+        ensure_chart_filters(props)
+        result = construct('chart-filter-audit', {'props': props})
+        self.assertEqual(result, load_round_trip(audit_chart_filters(props)))
+        with self.assertRaises(ValueError):
+            construct('chart-filter-audit', {'props': {'pivotAssignments': [field('Revenue')]}})
+
+
+def load_round_trip(value):
+    """The value as a command writes and reads it, so exact numbers compare in one form."""
+    with tempfile.TemporaryDirectory() as folder:
+        save(Path(folder) / 'value.json', value)
+        return load(Path(folder) / 'value.json')
+
+
+if __name__ == '__main__':
+    unittest.main()

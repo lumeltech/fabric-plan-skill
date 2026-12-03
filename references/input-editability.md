@@ -11,7 +11,7 @@ Do not rely on an omitted field: a reference capture leaves
 `edit_config.allow_input` null, and the constructor emits `ReadAndEdit` explicitly
 instead of depending on the product's omitted-field default, which is Edit mode.
 `assets/examples/business-intent/conditional-input.json` is the `conditional-input`
-brief for F30; `scripts/plan.py plan-intent` routes its target, condition,
+brief for FORMULA-BASED-INPUT; `scripts/plan.py plan-intent` routes its target, condition,
 expression and scope slots.
 
 When the business asks for conditional lock/unlock, approval/status gating,

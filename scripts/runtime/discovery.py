@@ -35,7 +35,7 @@ def pnl_route(query):
         query_output = re.search(r'\b(?:quer(?:y|ies)|dataset|table)\b', sources)
         transform = re.search(r'\b(?:append(?:ing)?|join(?:ing)?|union|transformed|materialized)\b', sources)
         if (query_output and transform) or re.search(r'\b(?:using|via|with|use) infobridge\b', sources):
-            return 'F18'
+            return 'INFOBRIDGE-TRANSFORM'
         if re.search(r'\bvariance (?:bar |column )?chart\b', sources):
             return 'INTELLIGENCE'
         if re.search(r'\b(?:sheets|tabs|plans|forecasts|budgets|workbooks)\b', sources) and re.search(
@@ -74,7 +74,7 @@ def discover(query='', module=None, limit=3):
                   and not re.search(r'\b(?:infobridge|quer(?:y|ies)|join|append)\b', query, re.I)):
                 preferred = 'BLEND-DIMENSION-MAPPING'
             elif re.search(r'\b(?:reorder|rearrange)\b[^.?!]*\bcolumns\b', query, re.I):
-                preferred = 'F01'
+                preferred = 'SHEET-LAYOUT'
             elif PERIOD_WINDOW.search(query.lower()) and re.match(
                     r'(?:average|sum|total|smooth)\b', query.strip(), re.I):
                 preferred = 'TIME-INTELLIGENCE'
@@ -101,7 +101,8 @@ def discover(query='', module=None, limit=3):
                 score += 100
             if score or m['id'] == preferred:
                 scored.append((score, m))
-        matches = [m for score, m in sorted(scored, key=lambda v: (v[1]['id'] != preferred, -v[0], v[1]['id']))]
+        order = {mid: i for i, mid in enumerate(data['tieOrder'])}  # equal scores resolve in the catalog's recorded order
+        matches = [m for score, m in sorted(scored, key=lambda v: (v[1]['id'] != preferred, -v[0], order[v[1]['id']]))]
     matched = len(matches)
     if query.strip() and not module and limit is not None:
         matches = matches[:limit]

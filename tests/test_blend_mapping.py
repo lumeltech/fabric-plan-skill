@@ -531,7 +531,7 @@ class BlendMappingTests(unittest.TestCase):
             with self.subTest(prompt=prompt):
                 self.assertEqual(discover(prompt)["modules"][0]["id"], "BLEND-DIMENSION-MAPPING")
         prompt = "Build a reusable query by appending the sheets for the P&L"
-        self.assertEqual(discover(prompt)["modules"][0]["id"], "F18")
+        self.assertEqual(discover(prompt)["modules"][0]["id"], "INFOBRIDGE-TRANSFORM")
 
     def test_structured_pnl_intent_keeps_unresolved_accounts_on_blend_route(self):
         text = "Bring retail and wholesale plans into the income statement."

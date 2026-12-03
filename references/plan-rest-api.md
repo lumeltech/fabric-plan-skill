@@ -44,14 +44,13 @@ destination's `tokenEnvironment` names, normally `FABRIC_TOKEN`. It must be
 issued for `https://api.fabric.microsoft.com`. Local and offline commands need
 no token.
 
-- **Signed-in user (Azure CLI).** Run `az login`, then
-  `export FABRIC_TOKEN="$(az account get-access-token --resource https://api.fabric.microsoft.com --query accessToken -o tsv)"`.
-  In PowerShell: `$env:FABRIC_TOKEN = az account get-access-token --resource https://api.fabric.microsoft.com --query accessToken -o tsv`.
-- **Service principal (automation).** Sign in with
-  `az login --service-principal -u <app-id> --tenant <tenant-id> --certificate <file>`
-  (or a secret read from a secure store), then get the token the same way. The
-  principal needs a role on the workspace, and the Fabric admin setting that
-  lets service principals use Fabric APIs must be on for it.
+- **Sign-in.** How a user or a service principal signs in and gets a token is
+  shared Fabric guidance, linked under Prerequisite Knowledge in the skill
+  instructions; this guide does not repeat it. Put the token in the variable
+  above for the current shell only.
+- **Service principal (automation).** The principal needs a role on the
+  workspace, and the Fabric admin setting that lets service principals use
+  Fabric APIs must be on for it.
 - **Expiry.** A token lasts about an hour. The client stops with `AUTH_EXPIRED`
   before sending; get a new token and rerun with the same `--run` and `--label`
   to resume.

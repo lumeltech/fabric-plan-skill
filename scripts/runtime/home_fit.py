@@ -96,6 +96,12 @@ def readable_home_layout(items, rows=None, content_width_px=None):
     return result
 
 
+def home_content(items, rows=None, content_width_px=None):
+    """Build readable Home content from item requests and report how it fits."""
+    from .surfaces import home_item
+    layout = readable_home_layout([home_item(**item) for item in items], rows, content_width_px)
+    return {'layout': layout, 'fit': audit_home_fit(layout, content_width_px)}
+
 def place_home(properties, layout, home_spec):
     """Write the authored layout into planProperties.json as the Everyone Home.
 

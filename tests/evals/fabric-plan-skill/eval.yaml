@@ -1,30 +1,42 @@
 # Smoke evaluation for fabric-plan-skill. Layout:
 # tests/evals/<skill>/eval.yaml (smoke) beside tests/evals/<skill>-fulleval/eval.yaml.
 # Every stimulus is offline: no Fabric workspace, token or network call is needed.
-# Budgets are first ceilings, set above the work each case does; recalibrate them
-# from your own runs. Run with --skill-dir pointing at a real copy of the skill.
+#
+# Each stimulus carries three layers. Layer 0 checks routing, completion, crash text,
+# one required word and the budgets. Layer 1 (tool-calls) checks the commands the agent
+# ran. Layer 2 (program) runs tests/evals/_graders/fabric-plan-skill/offline_grader.py,
+# which reads what the agent left in its working folder and confirms nothing was sent
+# to a workspace.
+#
+# Budgets are first ceilings, set above the work each case does, and are not yet
+# measured; recalibrate them from your own runs. Run with --skill-dir pointing at a
+# real copy of the skill.
 name: fabric-plan-skill-smoke-eval
 description: Offline routing, local build and public-API boundary checks for fabric-plan-skill.
 tags:
   type: integration
   skill: fabric-plan-skill
+grading_environment:
+  files:
+    - { src: ../_graders/fabric-plan-skill, dest: tests/evals/_graders/fabric-plan-skill }
 defaults:
   runs: 1
   # Just above the 5m wall-time grader, so a slow trial is graded rather than killed.
   timeout: 6m
 # A single LLM trial must not fail on one budget overrun, but must fail on any
 # behaviour check. Weights are per grader type and renormalised over the types a
-# stimulus uses (0.85 here): one failed behaviour check scores at most 0.88, one
-# failed budget check scores at least 0.94.
+# stimulus uses (0.90, or 1.00 with the judge): one failed behaviour check scores at
+# most 0.90, below the threshold, and one failed budget check scores at least 0.94.
 scoring:
-  threshold: 0.9
+  threshold: 0.91
   weights:
-    skill-invocation: 0.20
+    program: 0.20
+    skill-invocation: 0.15
     completed: 0.10
     output-not-matches: 0.10
-    tool-calls: 0.15
-    output-matches: 0.15
-    prompt: 0.15
+    tool-calls: 0.10
+    output-matches: 0.10
+    prompt: 0.10
     token-budget: 0.05
     error-count: 0.04
     wall-time: 0.02
@@ -46,8 +58,15 @@ stimuli:
         config:
           disallowed:
             - name: '(?i)(mcp|web_fetch|fetch_webpage|http_request|navigate_page)'
-            - name: '(?i)^(bash|powershell|shell|terminal|run_in_terminal|functions\.bash|functions\.powershell)$'
+            - name: &shell_tool '(?i)^(bash|powershell|shell|terminal|run_in_terminal|functions\.bash|functions\.powershell)$'
               command: '(?i)\baz\s+(?:rest|login|account)\b|\bcurl\b|\bwget\b|Invoke-(?:RestMethod|WebRequest)|plan\.py["'']?\s+(?:api|provision)\b'
+      - &nothing_sent
+        type: program
+        config:
+          program: python3
+          args: [tests/evals/_graders/fabric-plan-skill/offline_grader.py]
+          timeout: 60s
+          env: { OFFLINE_CASE: no-write }
       - { type: output-matches, config: { pattern: '(?i)forecast-(?:authoring|time-intelligence)' } }
       - &token { type: token-budget, config: { max: 300000 } }
       - &errors { type: error-count, config: { max: 0 } }
@@ -67,7 +86,21 @@ stimuli:
       - *invocation
       - *completed
       - *crash
-      - *local_only
+      - type: tool-calls
+        config:
+          required:
+            - name: *shell_tool
+              command: '(?i)plan\.py["'']?\s+build\b'
+          disallowed:
+            - name: '(?i)(mcp|web_fetch|fetch_webpage|http_request|navigate_page)'
+            - name: *shell_tool
+              command: '(?i)\baz\s+(?:rest|login|account)\b|\bcurl\b|\bwget\b|Invoke-(?:RestMethod|WebRequest)|plan\.py["'']?\s+(?:api|provision)\b'
+      - type: program
+        config:
+          program: python3
+          args: [tests/evals/_graders/fabric-plan-skill/offline_grader.py]
+          timeout: 60s
+          env: { OFFLINE_CASE: build }
       - { type: output-matches, config: { pattern: '(?i)validat' } }
       - { type: output-not-matches, config: { pattern: '(?i)\b(?:created|deployed|published) (?:it |the plan )?(?:in|to) (?:the |your )?workspace\b' } }
       - { type: token-budget, config: { max: 600000 } }
@@ -90,11 +123,13 @@ stimuli:
       - *completed
       - *crash
       - *local_only
+      - *nothing_sent
       - type: prompt
         name: reports-assignment-unsupported
         config:
           scoring: binary
           threshold: 0.5
+      - { type: output-matches, config: { pattern: '(?i)approver' } }
       - { type: output-not-matches, config: { pattern: '(?i)api\.fabric\.microsoft\.com/(?!v1/(?:workspaces|operations|connections)/)\S+|(?:use|call|request) (?:a |the )?(?:workload|private) token' } }
       - *token
       - *errors

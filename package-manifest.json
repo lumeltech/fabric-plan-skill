@@ -2,11 +2,14 @@
   "version": 1,
   "package": "fabric-plan-skill",
   "classification": {
+    "skill-folder": [
+      "SKILL.md",
+      "references/",
+      "scripts/",
+      "assets/"
+    ],
     "runtime-required": [
       "SKILL.md",
-      "README.md",
-      "LICENSE",
-      "apm.yml",
       "references/",
       "scripts/plan.py",
       "scripts/runtime/",
@@ -20,6 +23,12 @@
     ],
     "manual-examples": [
       "assets/examples/"
+    ],
+    "repository-only": [
+      "README.md",
+      "LICENSE",
+      "apm.yml",
+      "package-manifest.json"
     ],
     "offline-tests": [
       "tests/"
@@ -54,10 +63,11 @@
   },
   "limits": {
     "references_markdown_max_bytes": 20000,
-    "skill_markdown_max_bytes": 11000,
+    "skill_markdown_max_tokens": 8000,
     "tracked_bytecode_allowed": false
   },
   "notes": {
+    "skill-folder": "What ships as the skill in a skills repository; tests/stage_skill.py stages exactly these entries. Everything else, including the README, licence and manifests, stays in this repository.",
     "assets/examples/five-usecases/": "Runtime-required: scripts/runtime/usecases.py reads it. The rest of assets/examples/ is manual."
   }
 }

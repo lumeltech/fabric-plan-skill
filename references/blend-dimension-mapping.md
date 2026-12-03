@@ -118,15 +118,14 @@ Under `connectedPlanning/blend.json`, merge the group returned by `runtime.blend
 
 For example, given an existing regional SKU forecast and a summary sheet with Region, Family and Month, pass the target dimensions in visual order. Resolve the identifiers from the actual model and the source visual:
 
-```python
-from runtime.blend import planning_attribute_mapping
+```json
+{"target_visual_id": "<summary visual UUID>", "source_visual_id": "<SKU visual UUID>", "measure_id": "<forecast measure GUID>",
+ "target_dimensions": ["Geography[Region]", "Product[Family]", "Calendar[Month]"],
+ "attribute_dimension": "Product[Family]", "attribute_table": "Product", "attribute_column": "Product[Family]"}
+```
 
-group = planning_attribute_mapping(
-    summary_visual_uuid, sku_visual_uuid, forecast_measure_guid,
-    ["Geography[Region]", "Product[Family]", "Calendar[Month]"],
-    attribute_dimension="Product[Family]", attribute_table="Product",
-    attribute_column="Product[Family]",
-)
+```sh
+python scripts/plan.py construct-native attribute-mapping --input attribute-mapping-request.json --out attribute-mapping.json
 ```
 
 The remaining target dimensions must be shared at compatible grain for this helper. Check that each family total reconciles with the source SKUs within the same region and month. For other combinations, consult the worked business cases and open review questions in the planning sheet rollup use cases guide.
@@ -144,44 +143,31 @@ The case totals 800 million in All. The definition records the routing rules; th
 
 ## Construct the definition
 
-Use `planning_blend_from_visuals` with the current `build_application` result. Get each owning Planning grid’s visual UUID from this build and key its contribution by that UUID. Measure keys such as `grossFc` refer to the measure declarations on that source sheet. The helper resolves them through that visual’s measure registry for both the blend definition and its By Measure rules. When rebuilding from a reference report, carry over the business rules and resolve the identities again.
+Use `construct-native blend-from-visuals` with the `construction.json` the current build wrote. Get each owning Planning grid’s visual UUID from this build and key its contribution by that UUID. Measure keys such as `grossFc` refer to the measure declarations on that source sheet. The helper resolves them through that visual’s measure registry for both the blend definition and its By Measure rules. When rebuilding from a reference report, carry over the business rules and resolve the identities again.
 
 In the Commercial Outlook example, the destination rows are Region and Account and its columns are Year, Quarter and Month. All three sources share Region and the three period dimensions. Account follows a different rule for each source.
 
-```python
-from runtime.blend import planning_blend_from_visuals
+```json
+{"name": "Outlook contribution USD", "blend_id": "<blend ID>", "target_visual_id": "<outlook visual UUID>", "order": 4,
+ "sources_by_visual": {
+  "<sales visual UUID>": {"measures": ["grossFc", "discFc"], "rules": {
+    "DimRegion[RegionName]": {"method": "match"}, "DimMonth[Year]": {"method": "match"},
+    "DimMonth[Quarter]": {"method": "match"}, "DimMonth[MonthName]": {"method": "match"},
+    "DimAccount[AccountName]": {"method": "byMeasure", "measureToMember": {"grossFc": "Gross Revenue", "discFc": "Discounts"}}}}}}
+```
 
-account = "DimAccount[AccountName]"
-shared = {dim: {"method": "match"} for dim in (
-    "DimRegion[RegionName]", "DimMonth[Year]", "DimMonth[Quarter]", "DimMonth[MonthName]"
-)}
-sources = {
-    sales_visual_uuid: {
-        "measures": ["grossFc", "discFc"],
-        "rules": {**shared, account: {"method": "byMeasure", "measureToMember": {
-            "grossFc": "Gross Revenue", "discFc": "Discounts"}}},
-    },
-    cost_visual_uuid: {
-        "measures": ["costFc"],
-        "rules": {**shared, account: {"method": "constant", "member": "Cost of Goods Sold"}},
-    },
-    expense_visual_uuid: {
-        "measures": ["opexFc"],
-        "rules": {**shared, account: {"method": "match"}},
-    },
-}
-part, assignment = planning_blend_from_visuals(
-    "Outlook contribution USD", blend_id, authored, outlook_visual_uuid,
-    sources, order=next_values_order,
-)
+The cost and expense sources take the same four `match` rules. For Account, cost uses `{"method": "constant", "member": "Cost of Goods Sold"}` with `["costFc"]`, and expense uses `{"method": "match"}` with `["opexFc"]`. `order` is the next free position in the destination's Values.
+
+```sh
+python scripts/plan.py construct-native blend-from-visuals --input blend.request.json --authored draft/construction.json --out blend.json
 ```
 
 The helper reads the destination grid’s `pivotAssignments`, in Rows order followed by Columns order. Each source must cover that exact set of dimensions. If the destination gains a dimension, choose its strategy for each source. A scenario used only as a filter contributes no axis rule. For a new blend, generate `blend_id` once as `"bm_" + uuid4().hex` and retain it across retries.
 
-- **Define the blend.** In `connectedPlanning/blend.json`, `blendMeasures[].sources[]` lists each Planning visual’s record UUID and its stable measure IDs as strings. Both `measureOptions` and `measureToMember` are keyed by those same stable IDs, including numeric-looking GUIDs, so pass the build-spec keys to `planning_blend_from_visuals` and let it resolve them.
+- **Define the blend.** In `connectedPlanning/blend.json`, `blendMeasures[].sources[]` lists each Planning visual’s record UUID and its stable measure IDs as strings. Both `measureOptions` and `measureToMember` are keyed by those same stable IDs, including numeric-looking GUIDs, so pass the build-spec keys in the request and let the command resolve them.
 - **Map it on the target.** Each `dimensionMappings[]` group belongs to a `targetVisualId`. Its `mappings[].measureId` is the reusable blend ID. The nested source records carry the dimension rules. The same blend can have different mappings on other visuals.
 - **Assign it to Values.** Use the returned assignment in the receiving visual’s `properties.pivotAssignments`. Its `id` and `sourceId` both equal the blend ID and its `sourceType` is `BlendMeasure`. Keep the destination’s other assignments and reconcile the grid’s dependent measure state through its normal authoring path. Assigning the blend alone leaves the visual asking for mappings.
-- **Compose and verify.** The helper returns a single-blend part and one Values assignment for local composition. Pass both results and the authored construction to `runtime.blend.compose_planning_blend`. It atomically merges the blend definition, target mapping and Values binding, rejects conflicting identities, refreshes the packed envelope and runs the local reference check. Do not merge these three surfaces manually. On an existing plan, preserve unrelated records and existing versions. Include the blend part independently of InfoBridge. For full Create requests keep the skill’s existing InfoBridge part last. After import, read back the definition, mappings and binding, then check the two member rows and the total against source values for the same period.
+- **Compose and verify.** `blend.json` holds the single-blend `part`, its Values `assignment` and the composed `construction`. Composition atomically merges the blend definition, target mapping and Values binding, rejects conflicting identities, refreshes the packed envelope and runs the local reference check. Do not merge these three surfaces manually. On an existing plan, preserve unrelated records and existing versions. Include the blend part independently of InfoBridge. For full Create requests keep the skill’s existing InfoBridge part last. After import, read back the definition, mappings and binding, then check the two member rows and the total against source values for the same period.
 
 Publish the **composed** application with `runtime.workflow.publish_application(config, composed, run)`, not the original construction or its stale envelope. The spec-based `provision` command does not ingest component-helper output; it rejects uncomposed capabilities rather than deploying a reduced substitute.
 

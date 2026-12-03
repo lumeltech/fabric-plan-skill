@@ -7,6 +7,70 @@
     "public-api": "Includes explicitly selected Fabric Plan definition operations.",
     "guide-only": "Scope and limitations only; no executable operation."
   },
+  "tieOrder": [
+    "API-ACCESS",
+    "APPLICATION-DEFAULTS",
+    "BLEND-DIMENSION-MAPPING",
+    "BUSINESS-INTENT",
+    "CASE01",
+    "CASE02",
+    "CASE03",
+    "CASE04",
+    "CASE05",
+    "CHART-FILTERS",
+    "CONDITIONAL-FORMATTING",
+    "CUBE",
+    "DEFINITION-CONTRACTS",
+    "DIMENSION-ID",
+    "SHEET-LAYOUT",
+    "AGGREGATION-AND-TOTALS",
+    "QUICK-FORMAT",
+    "TYPED-INPUTS",
+    "PIVOT",
+    "VISUAL-FILTER",
+    "FILTER-CONTEXT",
+    "ROLLING-FORECAST",
+    "MEASURE-ROLES",
+    "APPROVAL-STAGES",
+    "FORMATTING",
+    "VARIANCE-FORMATTING",
+    "COLUMN-STYLE",
+    "INFOBRIDGE-TRANSFORM",
+    "LINKED-VALUES",
+    "ANCHOR-MEASURES",
+    "MEASURE-BINDINGS",
+    "SIDE-PANEL-FILTER",
+    "ACCESS-CONTROL",
+    "THEMES",
+    "EMBEDDING",
+    "HEADER-FOOTER",
+    "ON-CHANGE-FORMULA",
+    "FORMULA-BASED-INPUT",
+    "FORMULA-SYNTAX",
+    "FORMULAS",
+    "IBCS-CHARTS",
+    "INFOBRIDGE-MAPPING",
+    "INTELLIGENCE-VISUAL-TYPES",
+    "LIFECYCLE",
+    "LOOKUP",
+    "NATIVE-TYPOGRAPHY",
+    "NAVIGATOR",
+    "NUMERIC-COLUMN-VALUES",
+    "ONELAKE-CONSUMERS",
+    "PLAN-ITEMS",
+    "PLANNING-ATTRIBUTE-ROLLUP",
+    "POWERTABLE",
+    "POWERTABLE-CONFIG",
+    "REPORT-PRESENTATION",
+    "ROLL-FORWARD",
+    "RULES",
+    "SAVED-VIEW-REFERENCE",
+    "SCENARIOS",
+    "STORAGE-CONTEXT",
+    "TIME-INTELLIGENCE",
+    "USECASES",
+    "VERIFIED-AUTHORING-FLOW"
+  ],
   "actions": {
     "integrated-variance": {
       "phase": "local",
@@ -105,6 +169,16 @@
       "command": "python scripts/plan.py construct-native formula --input formula.request.json --out formula.payload.json",
       "symbols": [
         "runtime.input_factories.formula_create"
+      ]
+    },
+    "attribute-refs": {
+      "phase": "local",
+      "description": "Return the formula operand of each attribute registration, keyed by registration UUID.",
+      "inputs": "The registration UUIDs listed on the sheet spec as attributes.",
+      "command": "python scripts/plan.py construct-native attribute-refs --input attribute-refs.request.json --out attribute-refs.json",
+      "symbols": [
+        "runtime.attribute_formulas.attribute_refs",
+        "runtime.attribute_formulas.attribute_ref"
       ]
     },
     "filters": {
@@ -492,9 +566,9 @@
     },
     "chart-filter-audit": {
       "phase": "local",
-      "description": "Audit visible field cards and assignment identity in Python.",
+      "description": "Audit visible field cards and assignment identity.",
       "inputs": "Current chart properties.",
-      "command": null,
+      "command": "python scripts/plan.py construct-native chart-filter-audit --input chart-filters.request.json --out chart-filters.json",
       "symbols": [
         "runtime.chart_filters.audit_chart_filters"
       ]
@@ -503,12 +577,30 @@
       "phase": "local",
       "description": "Give a chart switch-free data-label formatting through the chart store slice the Data Label panel writes, which is keyed by measure field name and is stripped of theme-owned fields on a theme change.",
       "inputs": "Chart style: dataLabels (all, measures keyed by measure label). See chart-styling.md.",
-      "command": null,
+      "command": "python scripts/plan.py construct-native chart-style --input chart-style.request.json --out chart.json",
       "symbols": [
         "runtime.chart_styling.apply_chart_style",
         "runtime.chart_styling.data_labels",
         "runtime.chart_styling.merge_styles",
         "runtime.chart_styling.theme_owned_fields"
+      ]
+    },
+    "chart-theme": {
+      "phase": "local",
+      "description": "Give an exported chart the IBCS chart theme as its own theme, keeping every other saved setting.",
+      "inputs": "The freshly exported properties of one chart.",
+      "command": "python scripts/plan.py construct-native chart-theme --input chart.request.json --out chart.json",
+      "symbols": [
+        "runtime.ibcs_charts.apply_chart_theme"
+      ]
+    },
+    "plan-theme": {
+      "phase": "local",
+      "description": "Set the Plan-wide theme type in the exported plan properties part, keeping the other theme members.",
+      "inputs": "The freshly exported planProperties.json part and the theme name.",
+      "command": "python scripts/plan.py construct-native plan-theme --input theme.request.json --out planProperties.json",
+      "symbols": [
+        "runtime.ibcs_report.set_plan_theme"
       ]
     },
     "bind-bridge-outputs": {
@@ -670,8 +762,9 @@
       "phase": "local",
       "description": "Validate external storage Context and connected source/consumer consistency before mutation.",
       "inputs": "Symbolic specs or fresh owner properties; for queries supply current owners, output metadata and explicit context output mapping.",
-      "command": null,
+      "command": "python scripts/plan.py construct-native query-fields --input query-fields.request.json --out query-fields.json",
       "symbols": [
+        "runtime.consumer_bindings.proven_output_fields",
         "runtime.storage_context.signature",
         "runtime.storage_context.require_same",
         "runtime.storage_context.query_contract",
@@ -766,8 +859,9 @@
       "phase": "local",
       "description": "Reproduce native dimension identity and the full ordered pivot layout hash offline.",
       "inputs": "Canonical unsigned 64-bit decimal source field IDs in native pivot order.",
-      "command": null,
+      "command": "python scripts/plan.py construct-native dimension-hash --input dimension-hash.request.json --out dimension-hash.json",
       "symbols": [
+        "runtime.dimension_hash.layout_identity",
         "runtime.dimension_hash.generate_dimension_id",
         "runtime.dimension_hash.generate_dimension_hash"
       ]
@@ -776,7 +870,7 @@
       "phase": "local",
       "description": "Name an Intelligence dashboard visual from its persisted discriminator and keep unnamed types unchanged.",
       "inputs": "Exported or locally built properties for one dashboard visual.",
-      "command": null,
+      "command": "python scripts/plan.py construct-native visual-type --input visual.request.json --out visual-type.json",
       "symbols": [
         "runtime.intelligence.tree_visual_types",
         "runtime.intelligence.classify_visual"
@@ -796,6 +890,15 @@
         "runtime.home_fit.require_published_home"
       ]
     },
+    "home-layout": {
+      "phase": "local",
+      "description": "Build readable native Home content from item requests and report how it fits.",
+      "inputs": "Home items (kind, title, description, columns); optionally rows and the reading content width.",
+      "command": "python scripts/plan.py construct-native home-layout --input home.request.json --out home.json",
+      "symbols": [
+        "runtime.home_fit.home_content"
+      ]
+    },
     "maintenance-shell": {
       "phase": "local",
       "description": "Prepare deferred PowerTable sheets locally: blank sheet registry entries and the maintenance manifest, with no remote mutation or SQL operation.",
@@ -810,8 +913,9 @@
       "phase": "local",
       "description": "Construct and atomically compose the portable blend definition, target mappings and target Values assignment for resolved Planning forecasts. Local composition rejects orphan BlendMeasure bindings.",
       "inputs": "Current authored application, target Planning visual UUID and contributions keyed by owning source visual UUID. Specify source-local measure keys and a strategy for each destination row and column dimension.",
-      "command": "",
+      "command": "python scripts/plan.py construct-native blend-from-visuals --input blend.request.json --authored draft/construction.json --out blend.json",
       "symbols": [
+        "runtime.blend.blend_application",
         "runtime.blend.planning_blend_from_visuals",
         "runtime.blend.planning_blend",
         "runtime.blend.compose_planning_blend",
@@ -1032,7 +1136,7 @@
       "coverage": "local"
     },
     {
-      "id": "F01",
+      "id": "SHEET-LAYOUT",
       "name": "Lay out a Planning sheet",
       "guides": [
         {
@@ -1063,7 +1167,7 @@
       "coverage": "local"
     },
     {
-      "id": "F02",
+      "id": "AGGREGATION-AND-TOTALS",
       "name": "Choose source aggregation and grid totals",
       "guides": [
         {
@@ -1097,7 +1201,7 @@
       "coverage": "local"
     },
     {
-      "id": "F05",
+      "id": "TYPED-INPUTS",
       "name": "Add typed inputs and commentary",
       "guides": [
         {
@@ -1128,7 +1232,7 @@
       "coverage": "local"
     },
     {
-      "id": "F09",
+      "id": "ROLLING-FORECAST",
       "name": "Plan a rolling forecast and time extension",
       "guides": [
         {
@@ -1175,13 +1279,13 @@
           "file": "planning-date-formulas.md"
         },
         {
-          "file": "planning-date-business-use-cases.md"
+          "file": "planning-date-period-lookups.md"
         },
         {
-          "file": "planning-date-business-use-cases-part-02.md"
+          "file": "planning-date-moving-windows.md"
         },
         {
-          "file": "planning-date-business-use-cases-part-03.md"
+          "file": "planning-date-period-keys.md"
         },
         {
           "file": "forecast-time-intelligence.md"
@@ -1230,7 +1334,7 @@
       "coverage": "local"
     },
     {
-      "id": "F12",
+      "id": "MEASURE-ROLES",
       "name": "Model measures by business role",
       "guides": [
         {
@@ -1256,7 +1360,7 @@
       "coverage": "local"
     },
     {
-      "id": "F13",
+      "id": "APPROVAL-STAGES",
       "name": "Specify approval stages",
       "guides": [
         {
@@ -1277,7 +1381,7 @@
       "coverage": "guide-only"
     },
     {
-      "id": "F15",
+      "id": "VARIANCE-FORMATTING",
       "name": "Define conditional formatting for a Planning matrix",
       "guides": [
         {
@@ -1337,7 +1441,7 @@
       "coverage": "local"
     },
     {
-      "id": "F18",
+      "id": "INFOBRIDGE-TRANSFORM",
       "name": "Transform Planning sources with InfoBridge",
       "guides": [
         {
@@ -1375,7 +1479,7 @@
       "coverage": "local"
     },
     {
-      "id": "F19",
+      "id": "LINKED-VALUES",
       "name": "Reuse values from sheets or queries",
       "guides": [
         {
@@ -1405,7 +1509,7 @@
       "coverage": "local"
     },
     {
-      "id": "F20",
+      "id": "ANCHOR-MEASURES",
       "name": "Anchor a shared assumption at its decision grain",
       "guides": [
         {
@@ -1438,7 +1542,7 @@
       "coverage": "local"
     },
     {
-      "id": "F21",
+      "id": "MEASURE-BINDINGS",
       "name": "Bind model measures and numeric columns",
       "guides": [
         {
@@ -1469,7 +1573,7 @@
       "coverage": "local"
     },
     {
-      "id": "F25",
+      "id": "ACCESS-CONTROL",
       "name": "Specify access control requirements",
       "guides": [
         {
@@ -1490,7 +1594,7 @@
       "coverage": "guide-only"
     },
     {
-      "id": "F30",
+      "id": "FORMULA-BASED-INPUT",
       "name": "Allow input based on a formula",
       "guides": [
         {
@@ -1656,13 +1760,13 @@
           "file": "planning-date-formulas.md"
         },
         {
-          "file": "planning-date-business-use-cases.md"
+          "file": "planning-date-period-lookups.md"
         },
         {
-          "file": "planning-date-business-use-cases-part-02.md"
+          "file": "planning-date-moving-windows.md"
         },
         {
-          "file": "planning-date-business-use-cases-part-03.md"
+          "file": "planning-date-period-keys.md"
         },
         {
           "file": "formula-equality.md"
@@ -1673,7 +1777,8 @@
       ],
       "operations": [
         "formula",
-        "check-formula-syntax"
+        "check-formula-syntax",
+        "attribute-refs"
       ],
       "aliases": [
         "calculated value",
@@ -1768,7 +1873,7 @@
           "file": "roll-forward-formula-patterns.md"
         },
         {
-          "file": "roll-forward-formula-patterns-part-02.md"
+          "file": "roll-forward-worked-cases.md"
         }
       ],
       "operations": [
@@ -1965,7 +2070,8 @@
         "build",
         "check-application-defaults",
         "usecase",
-        "home-fit"
+        "home-fit",
+        "home-layout"
       ],
       "aliases": [
         "Arial",
@@ -2024,7 +2130,7 @@
       "coverage": "local"
     },
     {
-      "id": "F03",
+      "id": "QUICK-FORMAT",
       "name": "Quick Format",
       "guides": [
         {
@@ -2071,7 +2177,7 @@
       "coverage": "local"
     },
     {
-      "id": "F06",
+      "id": "PIVOT",
       "name": "Pivot",
       "guides": [
         {
@@ -2098,7 +2204,7 @@
       "coverage": "local"
     },
     {
-      "id": "F07",
+      "id": "VISUAL-FILTER",
       "name": "Visual Filter",
       "guides": [
         {
@@ -2135,7 +2241,7 @@
       "coverage": "local"
     },
     {
-      "id": "F08",
+      "id": "FILTER-CONTEXT",
       "name": "Filter Context",
       "guides": [
         {
@@ -2163,7 +2269,7 @@
       "coverage": "local"
     },
     {
-      "id": "F14",
+      "id": "FORMATTING",
       "name": "Formatting",
       "guides": [
         {
@@ -2212,7 +2318,7 @@
       "coverage": "local"
     },
     {
-      "id": "F16",
+      "id": "COLUMN-STYLE",
       "name": "Column Style",
       "guides": [
         {
@@ -2237,7 +2343,7 @@
       "coverage": "local"
     },
     {
-      "id": "F22",
+      "id": "SIDE-PANEL-FILTER",
       "name": "Side Panel Filter",
       "guides": [
         {
@@ -2290,7 +2396,7 @@
       "coverage": "local"
     },
     {
-      "id": "F26",
+      "id": "THEMES",
       "name": "Themes",
       "guides": [],
       "operations": [
@@ -2309,7 +2415,7 @@
       "coverage": "local"
     },
     {
-      "id": "F27",
+      "id": "EMBEDDING",
       "name": "Embedding",
       "guides": [
         {
@@ -2328,7 +2434,7 @@
           "file": "context-intelligence.md"
         },
         {
-          "file": "context-intelligence-part-02.md"
+          "file": "intelligence-workspace-acceptance.md"
         }
       ],
       "operations": [
@@ -2370,7 +2476,7 @@
       "coverage": "local"
     },
     {
-      "id": "F28",
+      "id": "HEADER-FOOTER",
       "name": "Header Footer",
       "guides": [
         {
@@ -2412,7 +2518,7 @@
       "coverage": "local"
     },
     {
-      "id": "F29",
+      "id": "ON-CHANGE-FORMULA",
       "name": "OnChangeFormula",
       "guides": [],
       "operations": [
@@ -2443,7 +2549,7 @@
           "file": "connected-construction.md"
         },
         {
-          "file": "connected-construction-part-02.md"
+          "file": "connected-powertable-auditing-delivery.md"
         }
       ],
       "operations": [
@@ -2826,7 +2932,9 @@
       "operations": [
         "intelligence",
         "chart-filter-audit",
-        "chart-styling"
+        "chart-styling",
+        "chart-theme",
+        "plan-theme"
       ],
       "aliases": [
         "IBCS",

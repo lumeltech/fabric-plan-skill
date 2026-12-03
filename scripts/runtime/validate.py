@@ -357,7 +357,7 @@ def public_schema_view(path,obj):
         value['properties']['theme']={k:v for k,v in theme.items() if k not in ('id','appliedThemes')}
         extensions.append('Native theme members id and appliedThemes extend the historical public theme object')
     if path.endswith('/properties.json') and isinstance(value.get('properties'),dict):
-        # Live JetStream/XmlaClient require minimum/maximum on PivotAssignment; the pinned historical
+        # The live product requires minimum/maximum on PivotAssignment; the pinned historical
         # Planning/Properties schema enumerates min/max.
         normalized=False
         vprops=value['properties']

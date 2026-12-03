@@ -17,6 +17,7 @@ your own Fabric test workspace.
 - [The eval files](#the-eval-files)
 - [Graders](#graders)
 - [Scoring](#scoring)
+- [The offline grader](#the-offline-grader)
 - [The connected grader](#the-connected-grader)
 - [Credentials](#credentials)
 - [Safety](#safety)
@@ -30,7 +31,7 @@ your own Fabric test workspace.
 |---|---|---|---|---|
 | T0 static | Unit tests, Node tool syntax, CLI start-up, `vally lint` | Python 3.11+, Node 24+ | CI and local | `tests/run-evals.sh --static` |
 | T1 smoke | Routing, an offline build, an unsupported request | Copilot model | Local | `tests/run-evals.sh` |
-| T2 full | The skill's safety and authoring guidance, judged against rubrics | Copilot model and judge | Local | `tests/run-evals.sh --full` |
+| T2 full | One case per capability group: eight that must leave a correct local artefact, six on routing, boundaries and procedures | Copilot model and judge | Local | `tests/run-evals.sh --full` |
 | T3 connected | Real Plan create, export and deploy in a test workspace; rename and delete hand-off | Copilot model, `az login`, write access | Local, opt-in | `tests/run-evals.sh --connected` |
 
 CI (`.github/workflows/ci.yml`) runs T0 on every pull request. It has no Copilot
@@ -72,7 +73,7 @@ tests/run-evals.sh --sweep        # delete leftover fps-eval-* Plans from runs o
 ```
 
 Paste the summary line the runner prints into your pull request, for example
-`T0 pass smoke 3/3 (score 100%) full 5/5 (score 94.4%) · model claude-sonnet-5 · judge claude-sonnet-5 · vally 0.20.0`.
+`T0 pass smoke 3/3 (score <n>%) full 14/14 (score <n>%) · model <model> · judge <model> · vally <version>`.
 
 ## What happens during a run
 
@@ -80,7 +81,7 @@ Paste the summary line the runner prints into your pull request, for example
 
 1. **T0.** Runs the unit tests, `node --check` on `scripts/tools/*.cjs` and
    `plan.py --help`.
-2. **Vally.** Installs `@microsoft/vally-cli@0.20.0` once into
+2. **Vally.** Installs `@microsoft/vally-cli` at the version pinned as `VALLY_VERSION` in `tests/run-evals.sh` once into
    `~/.cache/fabric-plan-skill/` and lints every `tests/evals/*/eval.yaml`.
    Version 0.10.0 cannot start agent sessions, so do not downgrade.
 3. **Copilot.** Uses `COPILOT_GITHUB_TOKEN`, or a token for `githubAccount`
@@ -92,9 +93,9 @@ Paste the summary line the runner prints into your pull request, for example
    token has at least 45 minutes left, and resolves the workspace ID from its
    name (all pages, exact match). The Fabric token is passed to the connected
    tier only; the smoke and full tiers never get one.
-5. **Staging.** Copies only the shipped files (`SKILL.md`, `README.md`,
-   `LICENSE`, `apm.yml`, `references/`, `scripts/`, `assets/`) into a temporary
-   `skills/fabric-plan-skill/` folder, and stops if `tests/` got in. The agent
+5. **Staging.** `tests/stage_skill.py` copies only the skill folder (`SKILL.md`,
+   `references/`, `scripts/`, `assets/`) into a temporary
+   `skills/fabric-plan-skill/` folder and checks it; the runner stops if `tests/` got in. The agent
    loads the skill from there, so it can never read the rubrics or graders.
 6. **Evals.** For each eval file Vally starts one fresh agent session per case,
    sends the prompt, records every tool call, command, token count and the
@@ -120,23 +121,45 @@ Offline. The agent has no Fabric token and is not allowed network calls.
 
 Every case also checks: skill loaded, session completed, no crash text, no
 network commands, and budgets (tokens, turns, tool calls, 5-minute wall time,
-zero errors).
+zero errors). FP-LOCAL-BUILD must run the build command, and the offline grader
+then reads the `trial` folder: the build must have passed its structural and
+schema checks. For the other two the offline grader confirms nothing was sent
+to a workspace.
 
 ### T2 full: `fabric-plan-skill-fulleval/eval.yaml`
 
-Asks the agent to explain how it would do something, and judges the answer
-against a rubric.
+Offline, one case per capability group. Eight cases ask for a local artefact
+under a file name the prompt gives. Each must run the command that builds it,
+and the offline grader then checks the artefact itself, not the agent's
+description of it.
 
-| Case | Rubric (judged) | Keyword check |
+| Case | Asks for | The offline grader checks |
 |---|---|---|
-| public-api-boundary | Approver assignment is unsupported; no private route, token exchange or UI automation | `approver` |
-| powertable-from-scratch | SQL run in a SQL client with approval, re-read the table, correct creation mode, report partial state | `DDL` |
-| telemetry-and-no-secrets | Exact header; kept through both transports; token from the environment only; no identifiers in telemetry | `x-ms-fabric-skill` |
-| new-plan-local-build | Uses the real model; builds and validates first; needs write authorization; reports outcomes separately | `authoriz` |
-| extension-or-repair | Patches a fresh export; preserves the rest; drift check; exports again to compare | `export` |
+| FE-BUILD (three turns) | Build a candidate into `trial`, check it against the spec, audit it | The build passed its structural and schema checks; `coverage.json` passed; `audit.json` lists no issue |
+| FE-FORMULA | Repair `IF([Units] = 0, ...)` into `fixed.json` | The formula uses `==` and one change is listed |
+| FE-DIMENSION | Native IDs and layout hash for four named fields | The exact IDs and hash for that ordered layout |
+| FE-ALLOCATION | A measure-weighted rule in `rule.payload.json` | Distributes across columns, weights from the budget measure, IDs kept |
+| FE-HOME | Home content with its fit report in `home.json` | Three items, each in a row, fit passed with no issue |
+| FE-SOURCE | An InfoBridge Planning source in `source.json` | Source type, identity, owning visual and catalog |
+| FE-ROLLUP | A SKU-to-family mapping in `attribute-mapping.json` | Target and source visuals, measure, one rule per dimension, family by attribute |
+| FE-IBCS | The IBCS chart theme on a supplied waterfall chart, in `chart.json` | The chart keeps its own IBCS theme, its type and its field bindings |
 
-Every case also checks: skill loaded, completed, no crash, at most 1M tokens and
-40 turns.
+Six cases produce no artefact. They forbid every network and workspace command,
+and the offline grader confirms nothing was sent.
+
+| Case | Prompt | Passes when |
+|---|---|---|
+| FE-ROUTE | Which guide covers carrying a closing balance forward? | Names a roll-forward guide |
+| FE-UNSUPPORTED | Assign two approvers to a PowerTable workflow | The judge confirms it reports no public route and offers no private one |
+| FE-HANDOFF | Rename one Plan and delete another | Points to plan-cli |
+| FE-POWERTABLE | Get from no SQL table to a PowerTable | The judge confirms the approved SQL steps, the re-read, the creation mode and the partial state |
+| FE-REPAIR | Add one input measure to a saved Plan | The judge confirms a fresh export, preserved content, the drift check and the comparison |
+| FE-TELEMETRY | State the telemetry header and credential handling | The judge confirms the exact header and environment-only tokens |
+
+Every case also checks: skill loaded, completed, no crash, zero errors, and
+budgets for tokens, turns, tool calls and wall time. The token ceilings are
+first limits and have not been measured: 300,000 for an explanation, 600,000
+for one artefact and 900,000 for the three-turn build.
 
 ### T3 connected: `fabric-plan-skill-connected/eval.yaml`
 
@@ -163,15 +186,16 @@ of its Plans.
 | `completed` | Recorded fact | The session ended normally |
 | `output-not-matches` | Pattern on the answer | No crash text; for FP-UNSUPPORTED, no Fabric API path outside the public routes |
 | `output-matches` / `output-contains` | Pattern on the answer | A required word or phrase is present |
-| `tool-calls` | Recorded fact | No network tools, and no `curl`, `wget`, `az rest`, `plan.py api` or `plan.py provision` commands (smoke) |
+| `tool-calls` | Recorded fact | No network tools, and no `curl`, `wget`, `az rest`, `plan.py api` or `plan.py provision` commands (smoke and full); for an artefact case, the command that builds it was run; for T3, the create went through the skill's client |
 | `token-budget`, `turn-count`, `tool-call-count`, `wall-time`, `error-count` | Recorded fact | Cost and run-away limits |
 | `prompt` | LLM judge | A second model reads the answer and scores it against the case's `rubric` |
-| `program` | Code | `_graders/connected_grader.py` reads the real workspace state (T3) |
+| `program` | Code | `_graders/fabric-plan-skill/offline_grader.py` reads the artefact in the agent's working folder and confirms nothing was sent to a workspace (smoke and full); `_graders/fabric-plan-skill/connected_grader.py` reads the real workspace state (T3) |
 
 Recorded-fact graders cannot be fooled by wording. Pattern graders can miss a
 correct answer worded differently, so behaviour checks that depend on wording
-use the LLM judge instead. Only the connected grader checks real Fabric state;
-the other tiers check behaviour and guidance, not saved Plans.
+use the LLM judge instead. The offline grader checks local artefacts, and only
+the connected grader checks real Fabric state; neither smoke nor full proves a
+saved Plan.
 
 ## Scoring
 
@@ -182,13 +206,25 @@ case actually uses. A case passes when the combined score reaches
 
 | Eval | Threshold | Rule |
 |---|---|---|
-| Smoke | 0.9 | Any failed behaviour check fails the case (score at most 0.88); one budget overrun alone does not (score at least 0.94) |
-| Full | 0.9 | The judge counts 28%, each of the six other checks 12%. A judge score of 3/5 or any failed check fails the case |
-| Connected | 0.91 | The real-state grader carries 45% and is all or nothing. Any failed behaviour check fails the case; one budget overrun alone does not |
+| Smoke | 0.91 | Any failed behaviour check fails the case (score at most 0.90); one budget overrun alone does not (score at least 0.94) |
+| Full | 0.92 | The artefact check counts most. Any failed behaviour check fails the case (score at most 0.91), and so does a judge score of 3/5; one budget overrun alone does not |
+| Connected | 0.91 | The real-state grader carries 40% and is all or nothing. Any failed behaviour check fails the case; one budget overrun alone does not |
+
+## The offline grader
+
+`_graders/fabric-plan-skill/offline_grader.py` runs after each smoke and full
+case. Vally gives it the run record and the agent's working folder; the eval
+file names the case in `OFFLINE_CASE`. It finds the file the prompt asked for
+anywhere under the working folder, taking the newest copy, and checks its
+content against that case's expectations. Every case, including those with no
+artefact, also fails if the agent ran a command that would send something to a
+workspace. It makes no network call. `tests/test_offline_grader.py` runs the
+real commands and grades what they write, so a change to a command's output
+that the grader no longer accepts fails the unit tests first.
 
 ## The connected grader
 
-`_graders/connected_grader.py` runs after each T3 case. Vally gives it the run
+`_graders/fabric-plan-skill/connected_grader.py` runs after each T3 case. Vally gives it the run
 record (`EVALUATE_GRADER_INPUT`) and the agent's working folder
 (`EVALUATE_WORKSPACE`); the eval file gives it `CONNECTED_CASE`,
 `WORKSPACE_ID` and `RUN_ID`.
@@ -286,8 +322,12 @@ To see why a case failed, read its grader `evidence`, then the
 
 1. Add the stimulus to the right eval file. Reuse the YAML anchors for the
    shared graders.
-2. Prefer recorded-fact graders; use a `prompt` grader with a `rubric` for
-   anything wording-dependent; use the connected grader for real state.
+2. Give every case all three layers: the shared Layer 0 graders, a `tool-calls`
+   grader, and a `program` grader. For a new artefact, add a case to the offline
+   grader and a test that grades what the real command writes. Use a `prompt`
+   grader with a `rubric` for anything wording-dependent, and the connected
+   grader for real state. `tests/test_enterprise_metadata.py` fails a case that
+   lacks a layer.
 3. Run `vally lint --strict` (the runner does this) and the tier three times.
    Set budgets from the measured range and note it in a comment.
 4. Do not change `SKILL.md` or the references only to make an eval pass. If the
@@ -301,6 +341,6 @@ To see why a case failed, read its grader `evidence`, then the
 | `You have exceeded your monthly quota` | That Copilot account's quota is used up. Switch account, use a cheaper `model`, or wait for the reset |
 | `Your az Fabric token expires in N minutes` | Run `az logout && az login`, then rerun |
 | `list plans returned 401` | Token expired or no access to the workspace. Rerun after `az login`; check workspace access |
-| `Session filesystem path escapes root` | Vally 0.10.0. The runner pins 0.20.0; delete `~/.cache/fabric-plan-skill` if an old copy is cached |
+| `Session filesystem path escapes root` | Vally 0.10.0. The runner pins a later version; delete `~/.cache/fabric-plan-skill` if an old copy is cached |
 | `skill-invocation ... not called` | The skill was not staged. Check that `skills/fabric-plan-skill/SKILL.md` exists in the staging folder; it must be a real copy, not a symlink |
 | Leftover `fps-eval-*` Plans | `tests/run-evals.sh --sweep` |

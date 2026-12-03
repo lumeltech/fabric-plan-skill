@@ -44,6 +44,10 @@ class DiscoveryTests(unittest.TestCase):
         leaves = {p.relative_to(root).as_posix() for p in root.rglob('*.md')}
         modules = catalog()['modules']
         self.assertEqual(len({m['id'] for m in modules}), len(modules))
+        # Equal scores resolve in tieOrder, not by id spelling, so renaming a module cannot reorder results.
+        self.assertEqual(sorted(catalog()['tieOrder']), sorted(m['id'] for m in modules))
+        for module in modules:
+            self.assertNotRegex(module['id'], r'^F\d\d$', 'module ids are descriptive names, not feature codes')
         guides = {g['file'] for m in modules for g in m['guides']}
         self.assertEqual(leaves, guides)
         listing = render(discover(), compact=True)
@@ -93,8 +97,8 @@ class DiscoveryTests(unittest.TestCase):
                         plan.main()
 
     def test_business_queries_route_to_actionable_guides(self):
-        for query, expected in [('rolling forecast', 'F09'), ('quarterly commentary', 'F05'),
-                                ('from sheets', 'F19'), ('negative variance', 'F15'),
+        for query, expected in [('rolling forecast', 'ROLLING-FORECAST'), ('quarterly commentary', 'TYPED-INPUTS'),
+                                ('from sheets', 'LINKED-VALUES'), ('negative variance', 'VARIANCE-FORMATTING'),
                                 ('employee master', 'POWERTABLE'), ('compare PowerTable sheets', 'POWERTABLE')]:
             self.assertIn(expected, [m['id'] for m in discover(query)['modules'][:3]], query)
         for query in ('create a PowerTable table from scratch with sqldb-cli',
@@ -106,13 +110,13 @@ class DiscoveryTests(unittest.TestCase):
         forms=discover('create a PowerTable form')['modules'][0]
         self.assertEqual(forms['id'],'POWERTABLE')
         self.assertEqual(catalog()['actions']['powertable-forms']['phase'],'local')
-        approval = discover(module='f13')['modules'][0]
+        approval = discover(module='approval-stages')['modules'][0]
         self.assertEqual(approval['operations'], [])
-        self.assertIn('Guidance only', render(discover(module='F13')))
+        self.assertIn('Guidance only', render(discover(module='APPROVAL-STAGES')))
         self.assertEqual(discover('zzzznotafeature')['count'], 0)
 
     def test_json_cli_is_read_only_and_portable(self):
-        result = subprocess.run([sys.executable, str(ROOT/'scripts/plan.py'), 'discover', '--module', 'F19', '--json'],
+        result = subprocess.run([sys.executable, str(ROOT/'scripts/plan.py'), 'discover', '--module', 'LINKED-VALUES', '--json'],
                                 cwd=ROOT.parent, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         route = json.loads(result.stdout)['modules'][0]
@@ -183,7 +187,7 @@ class DiscoverLimitTests(unittest.TestCase):
                 self.discover(self.QUERY, limit=bad)
 
     def test_a_named_module_and_the_full_list_are_not_cut(self):
-        self.assertEqual(self.discover(module='F27')['count'], 1)
+        self.assertEqual(self.discover(module='EMBEDDING')['count'], 1)
         listing = self.discover()
         self.assertEqual(listing['count'], listing['matched'])
         self.assertGreater(listing['count'], 3)

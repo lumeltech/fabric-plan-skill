@@ -57,11 +57,11 @@ class NavigatorDefaultsTests(unittest.TestCase):
                 self.assert_renderable(value)
 
     def test_current_fixture_is_complete_without_runtime_repair(self):
-        fixture = load(Path(__file__).resolve().parents[1] / 'assets/fixtures/navigator-builder-20261112.json')
+        fixture = load(Path(__file__).resolve().parents[1] / 'assets/fixtures/navigator-builder.json')
         self.assert_renderable(fixture)
 
     def test_recipes_and_builder_use_the_stored_corner_keys(self):
-        fixture = load(Path(__file__).resolve().parents[1] / 'assets/fixtures/navigator-builder-20261112.json')
+        fixture = load(Path(__file__).resolve().parents[1] / 'assets/fixtures/navigator-builder.json')
         self.assertIn('radiusTopLeft', fixture['style']['DEFAULT']['shapeState']['cornerRadius'])
         for recipe in range(1, 6):
             with self.subTest(recipe=recipe):

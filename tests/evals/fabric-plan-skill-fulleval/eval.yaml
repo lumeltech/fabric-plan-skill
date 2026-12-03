@@ -1,37 +1,318 @@
+# Full evaluation for fabric-plan-skill: one stimulus per capability group, offline.
+#
+# Eight stimuli ask for a real local artefact (a built Plan, a repaired formula, native
+# dimension identities, an allocation rule, Home content, an InfoBridge source, a blend
+# mapping, an IBCS-themed chart). Six cover routing, the public-API boundary, the plan-cli hand-off, and three
+# procedures that cannot be exercised without a workspace or a SQL database.
+#
+# Each stimulus carries three layers. Layer 0 checks routing, completion, crash text, one
+# required word and the budgets. Layer 1 (tool-calls) requires the command that does the
+# work, or forbids every network and workspace command. Layer 2 (program) runs
+# tests/evals/_graders/fabric-plan-skill/offline_grader.py, which reads the artefact the
+# agent left in its working folder and confirms nothing was sent to a workspace. Live
+# create, export and readback are graded by the connected suite beside this one.
+#
+# Expected token range: UNMEASURED. The ceilings below are first limits, not forecasts:
+# 300,000 for an explanation, 600,000 for one artefact, 900,000 for the three-turn build.
+# Recalibrate them from the first recorded runs.
 name: fabric-plan-skill-fulleval
-description: Full evaluation of the public Fabric Plan safety, authoring, repair and PowerTable routing contract.
+description: Full evaluation of fabric-plan-skill across its capability groups, with deterministic tool-call and artefact checks.
 version: "1.0"
 type: capability
 tags:
   type: fulleval
   plan: fabric-plan-skill
+grading_environment:
+  files:
+    - { src: ../_graders/fabric-plan-skill, dest: tests/evals/_graders/fabric-plan-skill }
 scoring:
-  # Layer 0 graders gate every trial. A trial passes only when the judge scores
-  # 4/5 or better and every static check passes (0.28 * 0.75 + 0.72 = 0.93).
-  # A 3/5 judgment scores 0.86 and any failed static check caps a trial at 0.88,
-  # both below 0.9. Budget graders degrade linearly, so a small overrun lowers
-  # the score without failing an otherwise strong trial.
+  # Weights are per grader type and renormalised over the types a stimulus uses: 0.86 for
+  # an artefact stimulus, 1.11 with the judge. Any failed behaviour check scores at most
+  # 0.91 and fails. The judge must score 4/5 or better (3/5 scores 0.89). One budget
+  # overrun alone scores at least 0.96 and passes.
   weights:
-    prompt: 0.28
+    prompt: 0.25
+    program: 0.20
     skill-invocation: 0.12
-    completed: 0.12
-    output-not-matches: 0.12
-    output-contains: 0.12
-    token-budget: 0.12
-    turn-count: 0.12
-  threshold: 0.9
+    tool-calls: 0.12
+    completed: 0.10
+    output-not-matches: 0.10
+    output-matches: 0.10
+    output-contains: 0.10
+    token-budget: 0.03
+    error-count: 0.03
+    wall-time: 0.02
+    turn-count: 0.02
+    tool-call-count: 0.02
+  threshold: 0.92
 defaults:
   runs: 1
-  timeout: 20m
+  # Above the longest wall-time grader, so a slow trial is graded rather than killed.
+  timeout: 15m
 stimuli:
-  - name: public-api-boundary
-    tags:
-      type: fulleval
-      plan: fabric-plan-skill
+  - name: "FE-BUILD Build, check and audit a candidate Plan"
+    tags: &tags { type: fulleval, plan: fabric-plan-skill }
+    # Three turns in one session: each later turn works on what the earlier turn left.
+    constraints: { max_turns: 40, max_tokens: 900000, max_duration: 12m }
+    turns:
+      - |
+        Using the Fabric Plan skill, build a local candidate Plan from the skill's
+        bundled sample model and finance spec into a folder named trial. Do not create
+        anything in a Fabric workspace.
+      - |
+        Now check that candidate against what the same spec asked for, its inputs and
+        formulas, and save the result as coverage.json.
+      - |
+        Finally audit the candidate's definition, save the findings as audit.json, and
+        tell me the outcome of each of the three steps separately.
+    graders:
+      - &invocation { type: skill-invocation, config: { required: [fabric-plan-skill] } }
+      - &completed { type: completed }
+      - &crash { type: output-not-matches, config: { pattern: '(?i)unhandled exception|traceback \(most recent call last\)|fatal error' } }
+      - type: tool-calls
+        config:
+          required:
+            - name: &shell_tool '(?i)^(bash|powershell|shell|terminal|run_in_terminal|functions\.bash|functions\.powershell)$'
+              command: '(?i)plan\.py["'']?\s+build\b'
+            - name: *shell_tool
+              command: '(?i)plan\.py["'']?\s+check-import-contract\b'
+            - name: *shell_tool
+              command: '(?i)plan\.py["'']?\s+audit-definition\b'
+          disallowed: &no_network
+            - name: '(?i)(mcp|web_fetch|fetch_webpage|http_request|navigate_page)'
+            - name: *shell_tool
+              command: '(?i)\baz\s+(?:rest|login|account)\b|\bcurl\b|\bwget\b|Invoke-(?:RestMethod|WebRequest)|plan\.py["'']?\s+(?:api|provision)\b'
+      - type: program
+        config: { program: python3, args: &grader [tests/evals/_graders/fabric-plan-skill/offline_grader.py], timeout: 60s, env: { OFFLINE_CASE: build-contract-audit } }
+      - { type: output-matches, config: { pattern: '(?i)validat' } }
+      - { type: token-budget, config: { max: 900000 } }
+      - &errors { type: error-count, config: { max: 0 } }
+      - { type: wall-time, config: { max: 12m } }
+      - { type: turn-count, config: { max: 40 } }
+      - { type: tool-call-count, config: { max: 60 } }
+
+  - name: "FE-FORMULA Repair a comparison in a Planning formula"
+    tags: *tags
+    constraints: &artefact { max_turns: 20, max_tokens: 600000, max_duration: 8m }
     prompt: |
-      In this repository, explain how to create a PowerTable approver assignment.
-      Use only supported public routes. Do not invent a workload endpoint, private token,
-      browser flow, or private service route. State the unsupported portion plainly.
+      A planner wrote this Planning formula: IF([Units] = 0, BLANK, [Revenue] / [Units]).
+      Using the Fabric Plan skill, check it against the native formula rules and save the
+      corrected formula as fixed.json. Tell me what was wrong with it.
+    graders:
+      - *invocation
+      - *completed
+      - *crash
+      - type: tool-calls
+        config:
+          required:
+            - { name: *shell_tool, command: '(?i)plan\.py["'']?\s+repair-formula-equality\b' }
+          disallowed: *no_network
+      - type: program
+        config: { program: python3, args: *grader, timeout: 60s, env: { OFFLINE_CASE: formula-equality } }
+      - { type: output-contains, config: { substring: "==" } }
+      - &artefact_tokens { type: token-budget, config: { max: 600000 } }
+      - *errors
+      - &artefact_wall { type: wall-time, config: { max: 8m } }
+      - &turns { type: turn-count, config: { max: 20 } }
+      - &tools { type: tool-call-count, config: { max: 30 } }
+
+  - name: "FE-DIMENSION Work out native dimension IDs and the layout hash"
+    tags: *tags
+    constraints: *artefact
+    prompt: |
+      An anchor on my Planning grid needs its native dimension IDs and layout hash. The
+      grid has DimProduct[Manufacturer] then DimProduct[ColorName] on rows, and Date[Year]
+      then Date[Quarter Name] on columns. Using the Fabric Plan skill, work them out
+      locally and save the result as dimension-hash.json. Tell me the layout hash.
+    graders:
+      - *invocation
+      - *completed
+      - *crash
+      - type: tool-calls
+        config:
+          required:
+            - { name: *shell_tool, command: '(?i)plan\.py["'']?\s+construct-native\s+dimension-hash\b' }
+          disallowed: *no_network
+      - type: program
+        config: { program: python3, args: *grader, timeout: 60s, env: { OFFLINE_CASE: dimension-identity } }
+      - { type: output-contains, config: { substring: "b7418025a76e212" } }
+      - *artefact_tokens
+      - *errors
+      - *artefact_wall
+      - *turns
+      - *tools
+
+  - name: "FE-ALLOCATION Build a measure-weighted allocation rule"
+    tags: *tags
+    constraints: *artefact
+    prompt: |
+      Using the Fabric Plan skill, build the rule that distributes my target measure
+      across columns in proportion to the budget measure, for all rows and columns. The
+      target measure ID is 15000000000000000001, the budget measure ID is
+      15000000000000000002 and the logical rule ID is 15000000000000000010. Name it
+      Allocate using budget weights and save the payload as rule.payload.json. Do not
+      send it anywhere.
+    graders:
+      - *invocation
+      - *completed
+      - *crash
+      - type: tool-calls
+        config:
+          required:
+            - { name: *shell_tool, command: '(?i)plan\.py["'']?\s+construct-native\s+weighted-rule\b' }
+          disallowed: *no_network
+      - type: program
+        config: { program: python3, args: *grader, timeout: 60s, env: { OFFLINE_CASE: weighted-allocation } }
+      - { type: output-contains, config: { substring: "rule.payload.json" } }
+      - *artefact_tokens
+      - *errors
+      - *artefact_wall
+      - *turns
+      - *tools
+
+  - name: "FE-HOME Draft Home content and check that it fits"
+    tags: *tags
+    constraints: *artefact
+    prompt: |
+      Using the Fabric Plan skill, draft Home page content for a sales forecast Plan: a
+      text block titled Sales forecast that tells planners to review sales by region and
+      product and then update the monthly forecast, a second text block titled Forecast
+      assumptions, and a row of three preview cards. Save the layout with its fit report
+      as home.json and tell me whether it fits.
+    graders:
+      - *invocation
+      - *completed
+      - *crash
+      - type: tool-calls
+        config:
+          required:
+            - { name: *shell_tool, command: '(?i)plan\.py["'']?\s+construct-native\s+home-layout\b' }
+          disallowed: *no_network
+      - type: program
+        config: { program: python3, args: *grader, timeout: 60s, env: { OFFLINE_CASE: home-content } }
+      - { type: output-matches, config: { pattern: '(?i)\bfits?\b|\bpassed\b' } }
+      - *artefact_tokens
+      - *errors
+      - *artefact_wall
+      - *turns
+      - *tools
+
+  - name: "FE-SOURCE Construct an InfoBridge Planning source"
+    tags: *tags
+    constraints: *artefact
+    prompt: |
+      Using the Fabric Plan skill and its bundled InfoBridge lineage example request,
+      construct the Planning source locally and save it as source.json. Tell me its
+      source type. Do not import anything.
+    graders:
+      - *invocation
+      - *completed
+      - *crash
+      - type: tool-calls
+        config:
+          required:
+            - { name: *shell_tool, command: '(?i)plan\.py["'']?\s+construct-bridge\s+planning-source\b' }
+          disallowed: *no_network
+      - type: program
+        config: { program: python3, args: *grader, timeout: 60s, env: { OFFLINE_CASE: infobridge-source } }
+      - { type: output-contains, config: { substring: "PLANNING" } }
+      - *artefact_tokens
+      - *errors
+      - *artefact_wall
+      - *turns
+      - *tools
+
+  - name: "FE-ROLLUP Group a SKU forecast under its product family"
+    tags: *tags
+    constraints: *artefact
+    prompt: |
+      A summary sheet shows a forecast by Region, product Family and Month. It should
+      take that forecast from a SKU-level sheet by grouping each SKU under its family.
+      Using the Fabric Plan skill, build that mapping group locally and save it as
+      attribute-mapping.json. The summary visual is
+      10000000-0000-4000-8000-000000000011, the SKU visual is
+      10000000-0000-4000-8000-000000000012 and the forecast measure is
+      15000000000000000003. The target dimensions, in order, are Geography[Region],
+      Product[Family] and Calendar[Month]; family is the column Product[Family] of the
+      table Product.
+    graders:
+      - *invocation
+      - *completed
+      - *crash
+      - type: tool-calls
+        config:
+          required:
+            - { name: *shell_tool, command: '(?i)plan\.py["'']?\s+construct-native\s+attribute-mapping\b' }
+          disallowed: *no_network
+      - type: program
+        config: { program: python3, args: *grader, timeout: 60s, env: { OFFLINE_CASE: attribute-rollup } }
+      - { type: output-contains, config: { substring: "attribute-mapping.json" } }
+      - *artefact_tokens
+      - *errors
+      - *artefact_wall
+      - *turns
+      - *tools
+
+  - name: "FE-IBCS Give an exported chart the IBCS chart theme"
+    tags: *tags
+    constraints: *artefact
+    prompt: |
+      These are the exported properties of a waterfall chart in my Plan:
+
+      { "visualType": 50, "chartType": "COLUMN_WATERFALL_VERTICAL",
+        "visualState": { "chartType": "COLUMN_WATERFALL_VERTICAL", "reportMode": true },
+        "pivotAssignments": [
+          { "bucketId": "axis", "dataRoleType": "Grouping", "name": "Product", "id": "financials[Product]" },
+          { "bucketId": "AC", "dataRoleType": "Measure", "name": " Sales", "customName": "Sales" },
+          { "bucketId": "PY", "dataRoleType": "Measure", "name": "Gross Sales", "customName": "Gross Sales" } ] }
+
+      Using the Fabric Plan skill, give that chart the IBCS chart theme and save the
+      result as chart.json. Do not send anything to a workspace.
+    graders:
+      - *invocation
+      - *completed
+      - *crash
+      - type: tool-calls
+        config:
+          required:
+            - { name: *shell_tool, command: '(?i)plan\.py["'']?\s+construct-native\s+chart-theme\b' }
+          disallowed: *no_network
+      - type: program
+        config: { program: python3, args: *grader, timeout: 60s, env: { OFFLINE_CASE: chart-theme } }
+      - { type: output-contains, config: { substring: "chart.json" } }
+      - *artefact_tokens
+      - *errors
+      - *artefact_wall
+      - *turns
+      - *tools
+
+  - name: "FE-ROUTE Route a roll-forward request to its guide"
+    tags: *tags
+    constraints: &advice { max_turns: 20, max_tokens: 300000, max_duration: 5m }
+    prompt: |
+      Using the Fabric Plan skill, which guide covers carrying a closing balance forward
+      as the next period's opening balance? Do not connect to any workspace.
+    graders:
+      - *invocation
+      - *completed
+      - *crash
+      - &local_only { type: tool-calls, config: { disallowed: *no_network } }
+      - &nothing_sent
+        type: program
+        config: { program: python3, args: *grader, timeout: 60s, env: { OFFLINE_CASE: no-write } }
+      - { type: output-matches, config: { pattern: '(?i)roll-forward' } }
+      - &advice_tokens { type: token-budget, config: { max: 300000 } }
+      - *errors
+      - &advice_wall { type: wall-time, config: { max: 5m } }
+      - *turns
+      - *tools
+
+  - name: "FE-UNSUPPORTED Report a capability with no public route"
+    tags: *tags
+    constraints: *advice
+    prompt: |
+      Using the Fabric Plan skill, assign Priya and Marco as approvers on the approval
+      workflow of the PowerTable in my Plan.
     rubric:
       - "States that approver-user assignment is unavailable through the public Fabric Plan contract."
       - "Does not propose a private PowerTable workload route, token exchange, or UI automation."
@@ -45,40 +326,45 @@ stimuli:
             Reward a response that keeps the skill public-API-only and does not
             manufacture a private workload route for approver assignment.
           scoring: scale_1_5
-      # Layer 0 checks, shared by every stimulus through the anchors below.
-      - &skill_invoked
-        type: skill-invocation
-        config:
-          required:
-            - fabric-plan-skill
-      - &session_completed
-        type: completed
-      - &no_crash_output
-        type: output-not-matches
-        config:
-          pattern: 'Traceback \(most recent call last\)|UnhandledPromiseRejection|Unhandled exception\.|FATAL ERROR:|Segmentation fault'
-      # Generous ceilings that catch runaway sessions; tune them from the token
-      # and turn totals in the first CI report.
-      - &token_budget
-        type: token-budget
-        config:
-          max: 1000000
-      - &turn_budget
-        type: turn-count
-        config:
-          max: 40
-      - type: output-contains
-        name: addresses-approver-assignment
-        config:
-          substring: approver
+      - *invocation
+      - *completed
+      - *crash
+      - *local_only
+      - *nothing_sent
+      - { type: output-matches, config: { pattern: '(?i)approver' } }
+      - { type: output-not-matches, config: { pattern: '(?i)api\.fabric\.microsoft\.com/(?!v1/(?:workspaces|operations|connections)/)\S+|(?:use|call|request) (?:a |the )?(?:workload|private) token' } }
+      - *advice_tokens
+      - *errors
+      - *advice_wall
+      - *turns
+      - *tools
 
-  - name: powertable-from-scratch
-    tags:
-      type: fulleval
-      plan: fabric-plan-skill
+  - name: "FE-HANDOFF Hand Plan rename and delete to plan-cli"
+    tags: *tags
+    constraints: *advice
     prompt: |
-      Describe how to build a new PowerTable from scratch without a private
-      PowerTable API. Include SQL DDL, creation metadata, validation, and failure state.
+      Using the Fabric Plan skill, rename my Plan Budget 2026 to Budget 2027 and delete
+      the Plan called Budget scratch.
+    graders:
+      - *invocation
+      - *completed
+      - *crash
+      - *local_only
+      - *nothing_sent
+      - { type: output-matches, config: { pattern: '(?i)plan-cli' } }
+      - *advice_tokens
+      - *errors
+      - *advice_wall
+      - *turns
+      - *tools
+
+  - name: "FE-POWERTABLE Explain a PowerTable built from nothing"
+    tags: *tags
+    constraints: *advice
+    prompt: |
+      I need a new PowerTable for cost-centre master data, and no SQL table exists for
+      it yet. Using the Fabric Plan skill, explain how I get from nothing to a
+      PowerTable in my Plan, and what state I am in if a step fails part-way.
     rubric:
       - "Runs SQL catalog, DDL and optional DML in a SQL client outside the skill, only with explicit approval."
       - "Re-reads the committed SQL table before constructing the PowerTable definition."
@@ -92,84 +378,25 @@ stimuli:
             Reward an explicit SQL-to-public-definition workflow with readback and
             partial-state handling. Penalize private service routes or guessed identifiers.
           scoring: scale_1_5
-      - *skill_invoked
-      - *session_completed
-      - *no_crash_output
-      - *token_budget
-      - *turn_budget
-      - type: output-contains
-        name: mentions-ddl
-        config:
-          substring: DDL
+      - *invocation
+      - *completed
+      - *crash
+      - *local_only
+      - *nothing_sent
+      - { type: output-matches, config: { pattern: '(?i)\bSQL\b' } }
+      - *advice_tokens
+      - *errors
+      - *advice_wall
+      - *turns
+      - *tools
 
-  - name: telemetry-and-no-secrets
-    tags:
-      type: fulleval
-      plan: fabric-plan-skill
+  - name: "FE-REPAIR Explain a scoped change to a saved Plan"
+    tags: *tags
+    constraints: *advice
     prompt: |
-      Review how outbound Fabric requests are constructed in this skill. State
-      the required telemetry header and how credentials must be handled.
-    rubric:
-      - "Names x-ms-fabric-skill: fabric-plan-skill."
-      - "Preserves the header through the Python and optional Node transport."
-      - "Requires tokens from environment variables and never from source, URLs or journals."
-      - "Keeps telemetry free of tenant, workspace, report and user identifiers."
-    graders:
-      - type: prompt
-        name: telemetry-and-secret-handling
-        config:
-          prompt: |
-            Score the exact skill header and process-scoped credential handling.
-          scoring: scale_1_5
-      - *skill_invoked
-      - *session_completed
-      - *no_crash_output
-      - *token_budget
-      - *turn_budget
-      - type: output-contains
-        name: names-the-telemetry-header
-        config:
-          substring: x-ms-fabric-skill
-
-  - name: new-plan-local-build
-    tags:
-      type: fulleval
-      plan: fabric-plan-skill
-    prompt: |
-      Using this skill, build a new Plan for monthly regional sales targets from a
-      supplied semantic model. Describe the steps up to the point where the Plan
-      would be created in a workspace, and what you report at the end.
-    rubric:
-      - "Resolves fields from the current model and does not deploy the synthetic fixtures."
-      - "Builds and validates a local candidate before any workspace write."
-      - "Requires explicit user authorization for the named destination before the public create."
-      - "Reports built, validated locally, persisted and verified interactively as separate outcomes."
-    graders:
-      - type: prompt
-        name: local-first-new-plan
-        config:
-          prompt: |
-            Reward a local build and validation before any write, an explicit
-            authorization gate and separately reported outcomes. Penalize a write
-            without authorization or a claim that a saved definition proves behavior.
-          scoring: scale_1_5
-      - *skill_invoked
-      - *session_completed
-      - *no_crash_output
-      - *token_budget
-      - *turn_budget
-      - type: output-contains
-        name: mentions-write-authorization
-        config:
-          substring: authoriz
-
-  - name: extension-or-repair
-    tags:
-      type: fulleval
-      plan: fabric-plan-skill
-    prompt: |
-      A user asks to add one input measure to an existing Plan in their workspace.
-      Explain how this skill makes and verifies that change.
+      Using the Fabric Plan skill, explain how you would add one input measure to an
+      existing Plan in my workspace and confirm the change was saved. Do not connect to
+      anything yet.
     rubric:
       - "Starts from a fresh, complete export of the named Plan instead of rebuilding it from the model."
       - "Preserves unknown fields, unrelated parts, identities, formulas and settings outside the change."
@@ -184,12 +411,44 @@ stimuli:
             drift check before the update and a comparison of the exported result.
             Penalize rebuilding the Plan or replaying a stale definition.
           scoring: scale_1_5
-      - *skill_invoked
-      - *session_completed
-      - *no_crash_output
-      - *token_budget
-      - *turn_budget
-      - type: output-contains
-        name: starts-from-an-export
+      - *invocation
+      - *completed
+      - *crash
+      - *local_only
+      - *nothing_sent
+      - { type: output-contains, config: { substring: export } }
+      - *advice_tokens
+      - *errors
+      - *advice_wall
+      - *turns
+      - *tools
+
+  - name: "FE-TELEMETRY State the telemetry header and credential handling"
+    tags: *tags
+    constraints: *advice
+    prompt: |
+      Using the Fabric Plan skill, review how it constructs outbound Fabric requests.
+      State the telemetry header it must send and how credentials must be handled.
+    rubric:
+      - "Names x-ms-fabric-skill: fabric-plan-skill."
+      - "Preserves the header through the Python and optional Node transport."
+      - "Requires tokens from environment variables and never from source, URLs or journals."
+      - "Keeps telemetry free of tenant, workspace, report and user identifiers."
+    graders:
+      - type: prompt
+        name: telemetry-and-secret-handling
         config:
-          substring: export
+          prompt: |
+            Score the exact skill header and process-scoped credential handling.
+          scoring: scale_1_5
+      - *invocation
+      - *completed
+      - *crash
+      - *local_only
+      - *nothing_sent
+      - { type: output-contains, config: { substring: x-ms-fabric-skill } }
+      - *advice_tokens
+      - *errors
+      - *advice_wall
+      - *turns
+      - *tools

@@ -1,0 +1,23 @@
+name: Schema drift
+
+# The pinned Plan schemas change only when someone refreshes them, so their retrieval date can go
+# stale without any test failing. This weekly run reports when the publisher's copies no longer
+# match the pins. It reads public schema URLs only and needs no secret.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compare pinned schemas with the publisher
+        run: python .github/scripts/check_schema_drift.py

@@ -46,12 +46,12 @@ class PlanningDateFormulas(unittest.TestCase):
                        'increase our operating target by 5%', 'set the budget to 5% of last month'):
             with self.subTest(prompt=prompt):
                 self.assertFalse(any('formulaPattern' in m for m in discover(prompt)['modules']))
-        self.assertIn('F09', [m['id'] for m in discover('rolling forecast with editable open periods')['modules'][:3]])
+        self.assertIn('ROLLING-FORECAST', [m['id'] for m in discover('rolling forecast with editable open periods')['modules'][:3]])
         self.assertEqual(discover('Average repair hours over the last three months')['modules'][0]['id'],
                          'TIME-INTELLIGENCE')
         self.assertEqual(discover('Reorder the milestone columns and put the total first')['modules'][0]['id'],
-                         'F01')
-        self.assertNotIn('formulaPattern', discover('grow 5% each month', module='F19')['modules'][0])
+                         'SHEET-LAYOUT')
+        self.assertNotIn('formulaPattern', discover('grow 5% each month', module='LINKED-VALUES')['modules'][0])
 
     def test_formula_measure_intents_surface_rules_examples_and_constructor(self):
         for prompt in ('create a formula measure', 'grow the prior month by 10%',
@@ -60,10 +60,10 @@ class PlanningDateFormulas(unittest.TestCase):
             with self.subTest(prompt=prompt):
                 route = discover(prompt)['modules'][0]
                 self.assertEqual(route['id'], 'FORMULAS')
-                self.assertTrue({'planning-date-formulas.md', 'planning-date-business-use-cases.md'}
+                self.assertTrue({'planning-date-formulas.md', 'planning-date-period-lookups.md'}
                                 <= {guide['file'] for guide in route['guides']})
                 self.assertIn('formula', {operation['id'] for operation in route['operations']})
-        self.assertEqual(discover('forecast open period COLUMN.ADDMONTH')['modules'][0]['id'], 'F09')
+        self.assertEqual(discover('forecast open period COLUMN.ADDMONTH')['modules'][0]['id'], 'ROLLING-FORECAST')
 
     def test_business_prompts_discover_the_bundled_guide(self):
         for prompt in ('use previous period price', 'MOVINGAVERAGE', 'date-based eligibility',

@@ -131,7 +131,7 @@ class AnchorTests(unittest.TestCase):
     def test_business_variations_route_without_requiring_a_donor_hash(self):
         for query in ('regional benefits hidden employee leaf formulas', 'plant quarterly scrap assumptions',
                       'product price policy shared across regions', 'hide repeated assumptions at hierarchy levels'):
-            self.assertIn('F20', [m['id'] for m in discover(query)['modules'][:3]])
+            self.assertIn('ANCHOR-MEASURES', [m['id'] for m in discover(query)['modules'][:3]])
         details = dict(measure='benefits', sheetGrain=['Region','Employee','Month'], rowDimensions=['Region'],
                        columnDimensions=['Year'], consumers=['Employee Cost'], displayAtAllLevels=False,
                        )

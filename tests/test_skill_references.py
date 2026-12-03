@@ -14,8 +14,15 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 LINK = re.compile(r"\[[^]\n]*\]\(([^)\s]+)\)")
 PLAN_COMMAND = re.compile(r"python (plan\.py [^`\n]*)")
-# This is a standalone skill: no shipped document may link outside the package.
-SHARED_AUTH_TARGETS = {}
+# No shipped document may link outside the package, with one exception: SKILL.md links the two
+# shared Fabric authentication sections by the path that resolves under skills/ in
+# skills-for-fabric, whose quality gate blocks a skill that explains sign-in itself.
+SHARED_AUTH_TARGETS = {
+    'SKILL.md': {
+        '../../common/COMMON-CORE.md#authentication--token-acquisition',
+        '../../common/COMMON-CLI.md#authentication-recipes',
+    },
+}
 
 
 def outside_root_links(document):
@@ -66,16 +73,44 @@ def heading_slug(heading):
 
 
 class SkillReferences(unittest.TestCase):
-    def test_token_guidance_is_self_contained(self):
-        """The skill explains token acquisition itself; it points at no other skill's docs.
+    def test_token_guidance_links_the_shared_fabric_guidance(self):
+        """Sign-in and token acquisition are linked, not restated; only this skill's own contract stays.
 
+        skills-for-fabric blocks a SKILL.md that explains sign-in itself instead of linking the
+        shared guidance, so the generic recipe lives there. Each document keeps what is specific
+        to this skill: the variable a command reads and the audience the token is issued for.
         plan-cli may be named only as the owner of blank create and delete, never as a source of docs.
         """
+        restated = re.compile(r"\baz login\b|get-access-token|--service-principal", re.I)
+        skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("## Prerequisite Knowledge", skill)
+        self.assertIn("(../../common/COMMON-CORE.md#authentication--token-acquisition)", skill)
+        self.assertIn("(../../common/COMMON-CLI.md#authentication-recipes)", skill)
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("/common/COMMON-CLI.md#authentication-recipes)", readme)
         for document in (ROOT / "SKILL.md", ROOT / "README.md", ROOT / "references/plan-rest-api.md"):
             text = document.read_text(encoding="utf-8")
             with self.subTest(document=document.name):
-                self.assertIn("az account get-access-token --resource https://api.fabric.microsoft.com", text)
-                self.assertNotRegex(text, r"COMMON-(?:CORE|CLI)|\bcommon/|plan-cli/|sqldb-cli|skills-for-fabric")
+                self.assertIn("FABRIC_TOKEN", text)
+                self.assertIn("https://api.fabric.microsoft.com", text)
+                self.assertNotIn("az account get-access-token", text)
+                self.assertNotRegex(text, r"plan-cli/|sqldb-cli")
+        for guide in [ROOT / "SKILL.md", *sorted((ROOT / "references").glob("*.md"))]:
+            with self.subTest(guide=guide.name):
+                self.assertNotRegex(guide.read_text(encoding="utf-8"), restated)
+        # A guide is read on its own, so it names no document outside itself, shared or not.
+        for guide in sorted((ROOT / "references").glob("*.md")):
+            with self.subTest(guide=guide.name):
+                self.assertNotRegex(guide.read_text(encoding="utf-8"), r"COMMON-(?:CORE|CLI)|\bcommon/")
+
+    def test_guides_run_commands_instead_of_showing_python_to_write(self):
+        # An agent told to import the runtime writes code that costs tokens and breaks when a
+        # signature changes. A guide names the command that does the work; requests are JSON.
+        for guide in sorted((ROOT / "references").glob("*.md")):
+            text = guide.read_text(encoding="utf-8")
+            with self.subTest(guide=guide.name):
+                self.assertNotRegex(text, r"(?m)^```(?:python|py)\b")
+                self.assertNotRegex(text, r"(?m)^\s*(?:from runtime\b|import runtime\b)")
 
     def test_all_markdown_guides_are_one_hop_from_skill(self):
         guides = set((ROOT / "references").rglob("*.md"))

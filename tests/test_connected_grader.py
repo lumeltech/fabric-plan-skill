@@ -16,7 +16,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("connected_grader", ROOT / "tests/evals/_graders/connected_grader.py")
+spec = importlib.util.spec_from_file_location("connected_grader", ROOT / "tests/evals/_graders/fabric-plan-skill/connected_grader.py")
 g = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(g)
 

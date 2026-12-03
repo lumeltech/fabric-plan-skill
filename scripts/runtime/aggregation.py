@@ -1,4 +1,4 @@
-"""Native JetStream aggregation methods used by visualState registration."""
+"""Native aggregation methods used by visualState registration."""
 from .identity import native_id
 
 SCALAR_METHODS = {

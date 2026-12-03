@@ -6,7 +6,8 @@ from pathlib import Path
 from .codec import load, loads, dumps, save, sha, definition_hash
 from uuid import uuid4
 FABRIC_SKILL_HEADER='x-ms-fabric-skill'
-FABRIC_SKILL_NAME='fabric-plan-skill'
+# One source for the skill's name: the SKILL.md front matter, which is also the telemetry value.
+FABRIC_SKILL_NAME=re.search(r'^name:\s*["\']?([\w-]+)',(Path(__file__).resolve().parents[2]/'SKILL.md').read_text(encoding='utf-8'),re.M)[1]
 class HttpError(RuntimeError):
     def __init__(self,status,body=None):
         self.status=status; self.body=body

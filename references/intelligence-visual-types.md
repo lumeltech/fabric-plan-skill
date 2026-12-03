@@ -73,12 +73,13 @@ The dashboard identity lists these switches per tree visual under `treeRequireme
 
 The tree types share one discriminator field. `runtime.intelligence.tree_visual_types` returns the four values and their display names. `runtime.intelligence.classify_visual` reads either position of that field, the same field a card writes as `CARD`:
 
-```python
-from runtime.intelligence import classify_visual, tree_visual_types
-props = exported_visual_properties            # one dashboard visual
-kind = classify_visual(props)
-# {'family': 'tree', 'chartType': 'ORGANIZATION_TREE', 'visual_type': 'Organizational tree', 'engine': 'native tree'}
+```sh
+python scripts/plan.py construct-native visual-type --input visual.request.json --out visual-type.json
 ```
+
+The request is `{"props": <the properties of one dashboard visual>}`. For an organization tree the result is
+`{"family": "tree", "chartType": "ORGANIZATION_TREE", "visual_type": "Organizational tree", "engine": "native tree"}`;
+a type that is not named here returns `null`.
 
 The `engine` key tells two trees apart when the properties carry their visual type:
 

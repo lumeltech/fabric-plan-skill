@@ -4,7 +4,7 @@ Use this guide when building an InfoBridge source from a Planning owner, adding
 transformations, importing it into a destination, or repairing unresolved query
 fields. Search terms: missing Queries, From Sheets, measureGuid, columnType,
 source selector, native sqlPk, integer range, incomplete mappings, field lineage.
-Route it with the discovery step in the skill instructions using `--module INFOBRIDGE-MAPPING`, or by F18.
+Route it with the discovery step in the skill instructions using `--module INFOBRIDGE-MAPPING`, or by INFOBRIDGE-TRANSFORM.
 
 ## Contents
 
@@ -78,18 +78,11 @@ illustrative post-import query catalog with different native IDs. It makes no
 network calls and is not deployable production data. Replace its owner/catalog
 inputs with the current application's records for real work.
 
-```python
-from runtime.bridge import planning_source, Query, portable
-
-source = planning_source(
-    name, owner_visual_id, catalog, selected_measures, selected_scenarios,
-    owner_columns=owner_records, model_reference=current_model_reference)
-query = Query(query_name, source['sourceGuid'], source['meta'],
-              visual_id=owner_visual_id).load_planning()
-query.pivot(row_names, period_names, measure_aggregations)
-source['queries'] = [query.record]
-graph = portable([source], [])
-```
+The bundled script is the runnable form of that construction: it builds the source from
+the request file, adds a pivot query on the enriched source catalog, joins both into the
+portable graph and writes `infobridge.json` with its `identity-check.json`. For another
+application, copy the request file, replace its owner and catalog records and pass it to
+`construct-bridge planning-source`; `construct-bridge query` builds each query.
 
 `portable` checks lineage. The normal Plan create/update transport also checks
 `connectedPlanning/infobridge.json` before sending a write, so assembling the
@@ -107,15 +100,14 @@ portable query GUID distinct from its native `sqlPk` and selected output IDs.
 Neither array position, a matching label, nor the old input-record ID proves the
 query output identity.
 
-```python
-from runtime.bridge_identity import resolve_planning_output
-from runtime.connected_components import bridge_consumer
-
-field = resolve_planning_output(
-    current_query, source_measure_guid, expected_name=expected_output_caption)
-bundle = bridge_consumer(field, destination_visual_id,
-                         destination_internal_measure_guid, display_label)
+```sh
+python scripts/plan.py resolve-bridge-output --input assets/examples/infobridge-lineage/resolve-output.request.json --out field.json
+python scripts/plan.py construct-native bridge-consumer --input consumer.request.json --out consumer.json
 ```
+
+The first request holds the current `query`, the `expected_measure_guid` and, optionally,
+the `expected_name`. The second holds the resolved `field` from `field.json`, the destination
+`visual_id`, its internal `measure_id` and the display `label`.
 
 The resolver matches explicit `measureGuid` lineage in this query's current
 `selectedMeasures`, then resolves that output through `output_catalog`. It fails

@@ -27,8 +27,8 @@ class BusinessIntentTests(unittest.TestCase):
         order=r['executionOrder']
         for x in r['requirements']:
             for parent in x['dependsOn']:self.assertLess(order.index(parent),order.index(x['id']))
-        self.assertEqual(next(x for x in r['requirements'] if x['id']=='base')['modules'],['F21'])
-        self.assertEqual(next(x for x in r['requirements'] if x['id']=='review')['modules'],['F19'])
+        self.assertEqual(next(x for x in r['requirements'] if x['id']=='base')['modules'],['MEASURE-BINDINGS'])
+        self.assertEqual(next(x for x in r['requirements'] if x['id']=='review')['modules'],['LINKED-VALUES'])
         self.assertEqual(next(x for x in r['requirements'] if x['id']=='merit')['details']['maximum'],{'measureExpression':'0.08'})
 
     def test_missing_forecast_details_not_filled_from_case(self):
@@ -42,7 +42,7 @@ class BusinessIntentTests(unittest.TestCase):
         for transform in ['join','merge','append','sql','aggregate']:
             b=self.brief('reuse-values',{'sourceOrigin':'semantic','source':'measure','targetGrain':'mapped units','transformation':transform,'grainCompatibility':'transformation-required'})
             r=plan_intent(b)['requirements'][0]
-            self.assertEqual(r['modules'],['F18'])
+            self.assertEqual(r['modules'],['INFOBRIDGE-TRANSFORM'])
             self.assertIn('bridge-consumer',[a['id'] for a in r['operations']])
 
     def test_incompatible_direct_link_stays_unresolved(self):

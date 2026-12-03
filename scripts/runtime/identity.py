@@ -87,7 +87,7 @@ def native_id(value):
     if not isinstance(value,str) or not re.fullmatch(r'0|[1-9][0-9]*',value) or int(value)>MASK:
         raise ValueError('Native Id must be a decimal u64 string')
     return value
-# The live product source-aggregation vocabulary (JetStream, EPMBackend and XmlaClient).
+# The live product source-aggregation vocabulary.
 # Aliases fold toward these names, never away. The bundled Planning/Properties schema still
 # enumerates min/max; validate.public_schema_view normalizes minimum/maximum for that historical
 # schema check. The PascalCase grid-total sets in runtime.pivots and runtime.planning_features are a different domain.

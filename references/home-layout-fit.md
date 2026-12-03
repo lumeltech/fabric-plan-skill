@@ -12,21 +12,20 @@ Use this when preparing Home content for a new or existing Plan. Native Home row
 
 ## Bundled construction and checks
 
-`runtime.home_fit.readable_home_layout(items, rows=None, content_width_px=None)` is the preferred constructor for **new** native Home content. It keeps text and cards flexible and content-sized, stacks text when width is unknown or narrow, and permits two text columns when the supplied content width provides room for 320px per block plus a 24px gutter. These are conservative authoring heuristics, not platform constraints or measured font metrics. `content_width_px` is helper input only, not a property to write into native Home JSON. `workflow.compile_home` uses this constructor automatically; its optional spec input is `contentWidthPx`.
+`construct-native home-layout` is the preferred constructor for **new** native Home content; it runs `runtime.home_fit.readable_home_layout`. It keeps text and cards flexible and content-sized, stacks text when width is unknown or narrow, and permits two text columns when the supplied content width provides room for 320px per block plus a 24px gutter. These are conservative authoring heuristics, not platform constraints or measured font metrics. `content_width_px` is helper input only, not a property to write into native Home JSON. `workflow.compile_home` uses this constructor automatically; its optional spec input is `contentWidthPx`.
 
-```python
-from runtime.surfaces import home_item
-from runtime.home_fit import readable_home_layout, audit_home_fit
-
-items = [
-    home_item('text', 'Sales forecast', 'Review sales by region and product, then update the monthly forecast.'),
-    home_item('text', 'Forecast assumptions', 'Closed periods use actual sales. Open months start from the previous month multiplied by 1.1.'),
-    home_item('preview-cards', columns=3),
-]
-layout = readable_home_layout(items)
-report = audit_home_fit(layout)
-assert report['passed'] and not report['issues']
+```json
+{"items": [
+  {"kind": "text", "title": "Sales forecast", "description": "Review sales by region and product, then update the monthly forecast."},
+  {"kind": "text", "title": "Forecast assumptions", "description": "Closed periods use actual sales. Open months start from the previous month multiplied by 1.1."},
+  {"kind": "preview-cards", "columns": 3}]}
 ```
+
+```sh
+python scripts/plan.py construct-native home-layout --input home.request.json --out home.json
+```
+
+`home.json` holds the `layout` and its `fit` report. Continue only when `fit.passed` is true and `fit.issues` is empty. The request also accepts `rows` and `content_width_px`.
 
 The low-level `surfaces.home_layout` rejects explicit text widths below the 240px authoring floor. It also rejects nonfinite or invalid dimension values. `audit_home_fit` reports fixed-text-height and unknown-width risks, and can detect row overflow or a narrow flexible remainder when given an available content width. Passing these static checks is **not rendered acceptance**. An intentionally fixed-height existing design needs actual wrapping/fit evidence; do not silently rewrite it just to silence a warning.
 

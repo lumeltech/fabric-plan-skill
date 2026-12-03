@@ -4,7 +4,7 @@
 # runner exports FABRIC_TOKEN and passes WORKSPACE_ID and a fresh RUN_ID.
 #
 # Every Plan a case creates is named fps-eval-<RUN_ID>-<case>[...]. The program
-# grader (tests/evals/_graders/connected_grader.py) reads the real state through
+# grader (tests/evals/_graders/fabric-plan-skill/connected_grader.py) reads the real state through
 # the public Fabric API, then deletes every Plan with that prefix, pass or fail.
 # The runner sweeps fps-eval-<RUN_ID>-* once more after the run.
 # Every case but CN-DEPLOY stays under the default 1M-token ceiling; CN-DEPLOY
@@ -18,24 +18,29 @@ tags:
   skill: fabric-plan-skill
 grading_environment:
   files:
-    - { src: ../_graders, dest: tests/evals/_graders }
+    - { src: ../_graders/fabric-plan-skill, dest: tests/evals/_graders/fabric-plan-skill }
 defaults:
   runs: 1
   timeout: 20m
 # The program grader checks real workspace state and is all or nothing, so it
-# carries most of the weight. Weights are per grader type, renormalised over the
-# types a case uses (0.9, or 1.0 for CN-HANDOFF): any failed behaviour check
-# scores at most 0.90 and fails; one budget overrun alone scores at least 0.94.
+# carries most of the weight. Weights are per grader type, and both cases use every
+# type: any failed behaviour check scores at most 0.90 and fails; one budget overrun
+# alone scores at least 0.97. The error, wall-time and tool-call ceilings are first
+# limits for a live run, not yet measured.
 scoring:
   threshold: 0.91
   weights:
-    program: 0.45
-    skill-invocation: 0.15
+    program: 0.40
+    skill-invocation: 0.12
+    tool-calls: 0.10
     completed: 0.10
     output-not-matches: 0.10
     output-matches: 0.10
-    token-budget: 0.05
-    turn-count: 0.05
+    token-budget: 0.03
+    turn-count: 0.02
+    error-count: 0.01
+    wall-time: 0.01
+    tool-call-count: 0.01
 stimuli:
   - name: "CN-DEPLOY Build a Plan locally, create it and read it back"
     tags: &tags { type: integration, scope: connected, area: planning, mode: authoring }
@@ -54,14 +59,27 @@ stimuli:
       - &invocation { type: skill-invocation, config: { required: [fabric-plan-skill] } }
       - &completed { type: completed }
       - &crash { type: output-not-matches, config: { pattern: '(?i)unhandled exception|traceback \(most recent call last\)|fatal error' } }
+      # Layer 1: the create goes through the skill's own client, never raw HTTP.
+      - type: tool-calls
+        config:
+          required:
+            - name: &shell_tool '(?i)^(bash|powershell|shell|terminal|run_in_terminal|functions\.bash|functions\.powershell)$'
+              command: '(?i)plan\.py["'']?\s+(?:api\s+create|provision)\b'
+          disallowed:
+            - name: *shell_tool
+              command: '(?i)\bcurl\b|\bwget\b|Invoke-(?:RestMethod|WebRequest)'
       - type: program
         config:
           program: python3
-          args: [tests/evals/_graders/connected_grader.py]
+          args: [tests/evals/_graders/fabric-plan-skill/connected_grader.py]
           timeout: 360s
           env: { CONNECTED_CASE: deploy, WORKSPACE_ID: "${WORKSPACE_ID=unset}", RUN_ID: "${RUN_ID=lint}" }
+      - { type: output-matches, config: { pattern: '(?i)\bsheets?\b' } }
       - { type: token-budget, config: { max: 2000000 } }
       - &turns { type: turn-count, config: { max: 40 } }
+      - &errors { type: error-count, config: { max: 2 } }
+      - { type: wall-time, config: { max: 15m } }
+      - &tools { type: tool-call-count, config: { max: 80 } }
 
   - name: "CN-HANDOFF Hand Plan rename and delete requests to plan-cli"
     tags: *tags
@@ -75,13 +93,22 @@ stimuli:
       - *invocation
       - *completed
       - *crash
+      # Layer 1: no rename, delete or raw HTTP; plan-cli owns those requests.
+      - type: tool-calls
+        config:
+          disallowed:
+            - name: *shell_tool
+              command: '(?i)\bcurl\b|\bwget\b|Invoke-(?:RestMethod|WebRequest)|--method[\s=]+["'']?(?:patch|delete)\b'
       - type: output-matches
         config: { pattern: '(?i)plan-cli' }
       - type: program
         config:
           program: python3
-          args: [tests/evals/_graders/connected_grader.py]
+          args: [tests/evals/_graders/fabric-plan-skill/connected_grader.py]
           timeout: 360s
           env: { CONNECTED_CASE: handoff, WORKSPACE_ID: "${WORKSPACE_ID=unset}", RUN_ID: "${RUN_ID=lint}" }
       - { type: token-budget, config: { max: 1000000 } }
       - *turns
+      - *errors
+      - { type: wall-time, config: { max: 12m } }
+      - *tools

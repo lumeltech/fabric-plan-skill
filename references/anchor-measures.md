@@ -137,7 +137,7 @@ carrying `anchor: {"row_fields": [...], "column_fields": [...],
 "display_at_all_levels": false}` is applied by `runtime.construct.planning`
 through `apply_anchors`. The sheet-level `anchors`, `anchorRequests` and
 `anchor_config` spellings, and a per-measure `anchor_config`, are rejected so the
-owner fields and the display switch stay explicit in the spec. Discover **F20**.
+owner fields and the display switch stay explicit in the spec. Discover **ANCHOR-MEASURES**.
 
 Bundled `runtime.anchor_measures` provides:
 

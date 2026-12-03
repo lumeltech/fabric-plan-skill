@@ -5,7 +5,7 @@
     "investigationSha256": "8fd796dd69ebd7a24ff301c04a32e4bc0969a822055f890c8e91d4a81ad30a2e",
     "ruleSeed": "Complete prior bundled native negative-variance record, sanitized and appearance disabled; NOT a byte-exact copy of DEFAULT_RULE_PROPERTIES at the investigated revision.",
     "conditionSeed": "Complete condition from the same prior bundled record; inactive role fields are preserved, not interpreted as active dependencies.",
-    "columnStyle": "Portable full white modal preset reconstructed from bundled F16 property table; borderSides uses schema-valid [] for new records; existing null is preserved.",
+    "columnStyle": "Portable full white modal preset reconstructed from the bundled Column Style property table; borderSides uses schema-valid [] for new records; existing null is preserved.",
     "rendering": "Not verified in any destination by this update"
   },
   "columnStyle": {

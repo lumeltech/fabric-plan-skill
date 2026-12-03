@@ -19,11 +19,14 @@ The public Create Plan request places each embedded Planning matrix on its dashb
 
 ## Release layout
 
-Use this repository root as the package-layout root, not as the ZIP's full
-contents. Follow the [packaging and publication boundary](SKILL.md#packaging-and-publication-boundary)
-and include required instructions, runtime resources and selected
-reusable examples directly at the ZIP root. Use reviewed, tracked files only;
-exclude private working material, native exports, caches and task-specific outputs.
+The skill is four entries of this repository: `SKILL.md`, `references/`, `scripts/` and
+`assets/`. `python tests/stage_skill.py --out <dir>` copies exactly those into
+`<dir>/skills/fabric-plan-skill/` and checks the result. Add `--with-evals` to place the eval
+specs and graders under `<dir>/tests/evals/`, where a skills repository keeps them. The README,
+licence, manifests, unit tests and CI stay here. Follow the
+[packaging and publication boundary](SKILL.md#packaging-and-publication-boundary): use reviewed,
+tracked files only, and exclude private working material, native exports, caches and
+task-specific outputs.
 
 Publishing a Fabric Plan is separate: send only its validated definition and
 required report assets through the documented workflow, never the repository
@@ -68,9 +71,10 @@ part of the baseline fails `check-application-defaults` rather than passing with
 - A Fabric workspace on a capacity that supports Plan, a Power BI semantic model,
   and permission to create or edit Plan items.
 - For live operations, an access token in the `FABRIC_TOKEN` environment variable, issued for
-  `https://api.fabric.microsoft.com`, for example after `az login`:
-  `export FABRIC_TOKEN="$(az account get-access-token --resource https://api.fabric.microsoft.com --query accessToken -o tsv)"`.
-  Service principals and token expiry are covered in
+  `https://api.fabric.microsoft.com`. Signing in and getting a token, for a user or a service
+  principal, follow the shared Fabric
+  [authentication recipes](https://github.com/microsoft/skills-for-fabric/blob/main/common/COMMON-CLI.md#authentication-recipes);
+  token expiry is covered in
   [Fabric Plan REST operations](references/plan-rest-api.md#getting-a-token).
   Local and offline commands need no token. Never write tokens into files.
 
@@ -164,8 +168,8 @@ shared workspace: [the evals guide in tests/evals/](tests/evals/).
 
 - Workspace writes need an explicit destination file that names the workspace,
   the allowed public hosts and `authorizedMutation`; local commands never write.
-- Operations without a supported public route are out of scope. They are recorded
-  with their reason and the public part that remains in
+- Operations without a supported public route are out of scope. Each is recorded
+  with what to use instead in
   [`assets/catalog/api-contract-gaps.json`](assets/catalog/api-contract-gaps.json); report them as
   unavailable rather than routing around them.
 - Creating an empty Plan, renaming a Plan and deleting a Plan are not part of this skill; plan-cli
@@ -180,8 +184,10 @@ shared workspace: [the evals guide in tests/evals/](tests/evals/).
 
 ## License
 
-MIT; see [LICENSE](LICENSE). `scripts/vendor/lzutf8` is Copyright (c) 2014-2018 Rotem Dan,
-under the MIT license in `scripts/vendor/lzutf8/LICENSE.txt`.
+MIT; see [LICENSE](LICENSE). Third-party code and data keep their own licences, listed in
+[THIRD-PARTY-NOTICES](assets/THIRD-PARTY-NOTICES.md): the vendored lzutf8 library (MIT, in
+`scripts/vendor/lzutf8/LICENSE.txt`), the xxHash translation (BSD 2-Clause), the Fabric Plan
+definition schemas and the Arial glyph widths.
 
 ### IBCS
 

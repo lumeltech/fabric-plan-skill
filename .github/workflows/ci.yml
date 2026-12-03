@@ -36,6 +36,8 @@ jobs:
 
       - name: Lint eval specs
         run: |
+          # tests/run-evals.sh is the one place the Vally version is pinned.
+          vally_version="$(sed -n 's/^VALLY_VERSION="\(.*\)"$/\1/p' tests/run-evals.sh)"
           for spec in tests/evals/*/eval.yaml; do
-            npx --yes @microsoft/vally-cli@0.20.0 lint --eval-spec "$spec" --strict
+            npx --yes "@microsoft/vally-cli@$vally_version" lint --eval-spec "$spec" --strict
           done

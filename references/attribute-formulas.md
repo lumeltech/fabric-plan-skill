@@ -14,27 +14,25 @@ For a fresh sheet, allocate one UUID per attribute registration and retain it wi
 
 A draft built with `plan.py build` carries the key through the sheet constructor and passes the structural checks. Resumable provisioning also supports the `planning.attributes` capability: scope analysis preserves the registrations, preflight accepts them, and a requested capability without matching attribute content remains incomplete.
 
-```python
-from uuid import uuid4
-from runtime.attribute_formulas import attribute_ref
+```json
+{"attributes": [
+  {"id": "10000000-0000-4000-8000-000000000001", "owner": "DimProduct[ProductName]", "field": "DimProduct[Brand]"},
+  {"id": "10000000-0000-4000-8000-000000000002", "owner": "DimProduct[ProductName]", "field": "DimProduct[Category]"},
+  {"id": "10000000-0000-4000-8000-000000000003", "owner": "DimProduct[ProductName]", "field": "DimProduct[Subcategory]"},
+  {"id": "10000000-0000-4000-8000-000000000004", "owner": "DimRegion[RegionName]", "field": "DimRegion[Country]"}]}
+```
 
-def register(owner, field):
-    return {"id": str(uuid4()), "owner": owner, "field": field}
+Put that list on the sheet spec as `attributes`; the IDs shown are illustrative, so allocate your own. A formula names a registration by its operand, not by its UUID. One command returns the operand of every registration, keyed by UUID, from a request of the form `{"item_ids": ["<registration UUID>", ...]}`:
 
-items = [
-    register("DimProduct[ProductName]", "DimProduct[Brand]"),
-    register("DimProduct[ProductName]", "DimProduct[Category]"),
-    register("DimProduct[ProductName]", "DimProduct[Subcategory]"),
-    register("DimRegion[RegionName]", "DimRegion[Country]"),
-]
-sheet["attributes"] = items
-brand, category, subcategory, country = [attribute_ref(item["id"]) for item in items]
-sheet["measures"].append({
-    "key": "campaign", "label": "Campaign eligibility", "kind": "Formula",
-    "formula": f'IF(AND({brand} == "Brand 1", {category} == "Home", '
-               f'{subcategory} == "Essential", OR({country} == "Canada", {country} == "USA")), 1, 0)',
-    "visible": True,
-})
+```sh
+python scripts/plan.py construct-native attribute-refs --input attribute-refs.request.json --out attribute-refs.json
+```
+
+Then add the Formula measure to the sheet's `measures`, writing each operand where `<brand>`, `<category>`, `<subcategory>` and `<country>` stand below:
+
+```json
+{"key": "campaign", "label": "Campaign eligibility", "kind": "Formula", "visible": true,
+ "formula": "IF(AND(<brand> == \"Brand 1\", <category> == \"Home\", <subcategory> == \"Essential\", OR(<country> == \"Canada\", <country> == \"USA\")), 1, 0)"}
 ```
 
 The reference case uses 999 as its positive result. This authoring example uses 1 so downstream rules can test a flag. Attribute references bind to the registration on the grid. References *to the Formula measure* use its measure key in the build spec, such as `${campaign}`, which resolves to `M_<measure ID>`.

@@ -14,9 +14,9 @@ IBCS Association's terms state that the IBCS® Standards are published under the
 Attribution Share-Alike 4.0 licence. This guide summarizes concepts in its own words and names their
 sections only as pointers; it reproduces no IBCS document and no other ibcs.com material. The colors
 and patterns below come from the product's own IBCS chart theme. IBCS® is a registered trademark of
-the IBCS Institute, which oversees its use. Microsoft Fabric Planning is IBCS-certified for Charts+Tables
-(May 2026); the recipe charts here are that product's certified C01–C13 templates. See the README's
-IBCS section.
+the IBCS Institute, which oversees its use. Microsoft Fabric Planning is IBCS-certified for Charts+Tables;
+the recipe charts here are that product's certified C01–C13 templates. The
+[IBCS certification listing](https://www.ibcs.com/software/microsoft-fabric-planning/) records its date and scope.
 
 ## Contents
 
@@ -134,7 +134,7 @@ What the builder saves on the chart:
 Series colors are not saved. The chart reads its grey series palette from the IBCS theme, so a stack shows greys in place of the Plan palette. On scatter and bubble charts the buckets are coordinates, so the scenario fills do not apply and groups take the series colors.
 
 - `runtime.ibcs_charts.ibcs_palette()` returns these values. `assets/fixtures/ibcs-chart-theme.json` holds the saved state.
-- **Existing chart.** Call `runtime.ibcs_charts.apply_chart_theme(properties)` on the freshly exported chart properties. It keeps every other saved setting, replaces the styles of the bound roles and clears explicit group and category colors, as the chart does on a theme change.
+- **Existing chart.** Run `python scripts/plan.py construct-native chart-theme --input chart.request.json --out chart.json` with the request `{"properties": <the freshly exported chart properties>}`. It keeps every other saved setting, replaces the styles of the bound roles and clears explicit group and category colors, as the chart does on a theme change.
 - The theme's neutral variance color is a light grey (`#DDDDDD`). The standard names blue for neutral or ambiguous variances and blue-green in place of green for readers with a color deficiency. Report that difference when the user asks for strict notation; do not recolor on your own.
 
 ## IBCS dashboard page
@@ -187,7 +187,7 @@ Bind each value to the bucket of its scenario. A previous-year value in PL is dr
 `planProperties.json` `properties.theme.type` selects the Plan theme; type 5 is IBCS.
 
 - **New Plan.** Add a top-level `"theme": "ibcs"` to the build spec. The provisioning capability is `plan.theme`; the Matrix capability is `intelligence.matrix`.
-- **Existing Plan.** Call `runtime.ibcs_report.set_plan_theme(planProperties, "ibcs")` on the freshly exported part. It changes `type` and keeps every other member of the theme object.
+- **Existing Plan.** Run `python scripts/plan.py construct-native plan-theme --input theme.request.json --out planProperties.json` with the request `{"plan_properties": <the freshly exported part>, "theme": "ibcs"}`. It changes `type` and keeps every other member of the theme object.
 
 The theme applies to the whole Plan. Set it only when the user explicitly asks for an IBCS Plan theme; asking for IBCS charts is not enough. Product code shows these effects:
 

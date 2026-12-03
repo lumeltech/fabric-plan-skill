@@ -71,7 +71,7 @@ class InputEditabilityTests(unittest.TestCase):
 
     def test_conditional_business_request_routes_f30(self):
         b=load(ROOT/'assets/examples/business-intent/conditional-input.json');p=plan_intent(b)
-        self.assertEqual(p['requirements'][0]['modules'],['F30'])
+        self.assertEqual(p['requirements'][0]['modules'],['FORMULA-BASED-INPUT'])
         b['requirements'][0]['details'].pop('expression')
         self.assertFalse(plan_intent(b)['readyForAuthoring'])
 

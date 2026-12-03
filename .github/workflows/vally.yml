@@ -19,7 +19,8 @@ jobs:
         with:
           node-version: "24"
       - name: Install Vally
-        run: npm install -g @microsoft/vally-cli@0.20.0
+        # tests/run-evals.sh is the one place the Vally version is pinned.
+        run: npm install -g "@microsoft/vally-cli@$(sed -n 's/^VALLY_VERSION="\(.*\)"$/\1/p' tests/run-evals.sh)"
       - name: Lint evaluations
         run: |
           for spec in tests/evals/fabric-plan-skill/eval.yaml tests/evals/fabric-plan-skill-fulleval/eval.yaml; do
@@ -27,12 +28,9 @@ jobs:
           done
       - name: Stage the skill
         # Vally loads no skills unless --skill-dir names a folder of skill
-        # folders. Copy only the shipped files (never tests/, which holds the
+        # folders. Stage only the skill folder (never tests/, which holds the
         # eval rubrics and graders) under the skill's name.
-        run: |
-          mkdir -p "$RUNNER_TEMP/skills/fabric-plan-skill"
-          rsync -aR --exclude __pycache__ SKILL.md README.md LICENSE apm.yml references scripts assets \
-            "$RUNNER_TEMP/skills/fabric-plan-skill/"
+        run: python3 tests/stage_skill.py --out "$RUNNER_TEMP"
       - name: Run evaluations
         # Copilot credentials for this step only, under the names the agent runtime
         # (COPILOT_GITHUB_TOKEN) and the LLM judge (GITHUB_COPILOT_API_TOKEN) read.

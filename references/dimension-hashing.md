@@ -1,7 +1,7 @@
 # Native dimension IDs and anchor layout hashes
 
 Use for anchors, first-anchor creation, `dimension_hash`, current Pivot order,
-dimension identity and portability. Discover **F20**.
+dimension identity and portability. Discover **ANCHOR-MEASURES**.
 
 ## Exact contract
 
@@ -16,12 +16,13 @@ dimension identity and portability. Discover **F20**.
 5. XXH3-64 that UTF-8 string and serialize lowercase hex without `0x` or leading
    zeroes (Rust `{:x}`). Zero itself would be `"0"`. Do not force 16 characters.
 
-```python
-from runtime.dimension_hash import generate_dimension_id, generate_dimension_hash
-rows = [generate_dimension_id(k) for k in original_ordered_row_field_ids]
-cols = [generate_dimension_id(k) for k in original_ordered_column_field_ids]
-layout_hash = generate_dimension_hash(rows, cols)
+```sh
+python scripts/plan.py construct-native dimension-hash --input dimension-hash.request.json --out dimension-hash.json
 ```
+
+The request lists the exact original field IDs in current Pivot order:
+`{"row_field_ids": ["DimProduct[Manufacturer]"], "column_field_ids": ["Date[Year]"]}`.
+The result holds each field's native ID under `rows` and `columns`, and the `layoutHash`.
 
 An empty axis is `[]`; its joined string is empty. Two empty axes hash `__`, but
 an enabled anchor still needs at least one selected dimension. Hash generation
