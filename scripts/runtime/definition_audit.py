@@ -51,6 +51,12 @@ def audit_definition(raw):
     from .planning_integrity import check_blend_hygiene
     for finding in check_blend_hygiene(raw):
         issues.append({'blendHygiene':finding})
+    from .blend import from_sheet_cache_requirements
+    try:
+        source_cache=from_sheet_cache_requirements(raw)
+    except ValueError as error:
+        source_cache={'status':'invalid','error':str(error)}
+        issues.append({'sourceCacheReadiness':str(error)})
     bridge=raw.get(index.get('connectedplanning/infobridge.json'),{'sources':[]})
     queries=[q for s in bridge['sources'] for q in s['queries']];by_id={q['queryId']:q for q in queries}
     def signature(q):
@@ -71,4 +77,5 @@ def audit_definition(raw):
     return {'partCount':len(raw),'sheetCount':len(sheets),'queryCount':len(queries),'embeddedPlanning':embeds,
             'dimensionMappings':mappings,'powerTableLookups':lookups,'appendQueries':append,'queryConsumers':consumers,
             'blendReferences':blends,
+            'sourceCacheReadiness':source_cache,
             'issues':issues,'evidence':'saved-definition-only','runtimePropagation':'not-tested','rendering':'not-tested'}

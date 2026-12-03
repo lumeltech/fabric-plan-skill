@@ -9,6 +9,7 @@ a connected build.
 - [PowerTable lookup and column construction](#powertable-lookup-and-column-construction)
 - [Intelligence state hygiene and reference auditing](#intelligence-state-hygiene-and-reference-auditing)
 - [Verification and delivery](#verification-and-delivery)
+- [Source cache readiness](#source-cache-readiness)
 
 ## PowerTable lookup and column construction
 
@@ -49,3 +50,45 @@ Run `python scripts/plan.py audit-definition decoded.json --out audit.json`. The
 Run `python scripts/plan.py test` after extraction. Synthetic tests cover lookup-key/label separation, generated keys, descriptor-only context, missing mapping pairs, duplicate IDs, Decimal filters, append grain/types, scenario loss, Year drift, consumer companions and embedded ownership. Independently test scope fallback with mixed supported/unsupported modules. Preserve the original feature/business/property documents and report their hashes during packaging.
 
 Return the actual saved artifact and the coverage ledger. Clearly separate construction, definition persistence, runtime registration, data operations and visual verification. A narrower deliverable is acceptable only when that is the requested scope; claiming omitted or unverified functionality as complete is not.
+
+## Source cache readiness
+
+From Sheets grids and charts read materialized Planning source data, not just the saved
+measure definitions. A Planning grid can display linked values while its
+dependent charts fail with **"Source data is not ready for the requested
+reports."** The backend identifies this as `SourceDataNotReady` and instructs the
+user to open and save each missing source report to generate its cache.
+
+Generic processing errors or activity IDs alone do not identify
+`SourceDataNotReady`. Read native Show Details before attributing a new failure
+to caches; unresolved errors require product diagnostics, not speculative
+source-ID, mapping or filter rewrites.
+
+`audit-definition`, saved-definition verification and the publication readback
+summary expose `sourceCacheReadiness`. Its `sourceReports` are deduplicated and
+ordered upstream-first, include hidden Planning owners, and identify consumers.
+Ordinary `Visual` links and consumed reusable `BlendMeasure` definitions both
+contribute source dependencies; a native-only report does not.
+This is an initialization checklist, **not** evidence that caches exist.
+Create-time ordinal aliases are resolved only when explicitly checking a new
+create; existing exports must use their current identities.
+
+Open and save the named sources through the native app in dependency order,
+then refresh and inspect every consuming grid and chart. A hidden owner still needs
+initialization; use native authoring access rather than assuming that viewing an
+embedded grid saved its source. Use Show Details to identify the missing reports.
+Current backend cache lookup can also depend on user, requested grain and
+filters, so another user's successful load is not proof of readiness here.
+
+This package has no documented public Fabric operation for initializing these
+source caches. Publication writes `source-cache-readiness.json` before the write and refreshes it
+from the saved export when available. It preserves the checklist even when Home
+readback fails. Both provisioning and recipe delivery return an unverified
+`source-cache-readiness` phase, keep `originalScopeComplete` false, and report
+`runtimeValidation: requires-native-verification` while these dependencies are
+unverified. A passing static readback never clears that phase.
+
+Report native initialization and chart verification as pending until observed.
+Do not retry create/updateDefinition, rebuild the Plan, invent
+BlendMeasure mappings for ordinary Visual links, or use private workload routes
+or UI automation to conceal this dependency.

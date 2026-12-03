@@ -90,7 +90,10 @@ schema conflicts still block publication and readback acceptance.
 
 Only when comparing a new create, pass `create_sources=True` to either readback
 helper to reconcile native numeric From Sheets IDs with exported portable GUIDs.
-Never use create-time ordinals to reinterpret an existing Plan update.
+The same explicit create-only normalization applies to embedded placement keys
+for geometry comparison; rectangles, source-sheet origins and other fields
+still have to match. Never use create-time ordinals to reinterpret an existing
+Plan update.
 
 ## Saved dashboard geometry
 

@@ -120,6 +120,19 @@ def contains(actual,expected,path='authored'):
     elif actual!=expected:raise ValueError('READBACK: value '+path)
 
 
+def _create_readback_parts(actual,expected):
+    from .public_alignment import fresh_matrix_ids,map_source_visuals
+    source_ids={entry['visualId']:guid for guid,entry in fresh_matrix_ids(expected['definition.json']['sheets']).items()}
+    actual=map_source_visuals(actual,source_ids);expected=map_source_visuals(expected,source_ids)
+    for doc in (actual,expected):
+        for p,part in doc.items():
+            if p.endswith('/sheet.json') and isinstance(part,dict):
+                for rvp in (part.get('properties') or {}).get('reactiveVisualProperties') or []:
+                    if isinstance(rvp,dict) and isinstance(rvp.get('visualId'),str) and rvp['visualId'] in source_ids:
+                        rvp['visualId']=source_ids[rvp['visualId']]
+    return actual,expected
+
+
 def verify_authored(actual,expected,*,create_sources=False):
     """Read a saved export back against what was authored, resolving identity by record.
 
@@ -128,15 +141,7 @@ def verify_authored(actual,expected,*,create_sources=False):
     cell values or dashboard geometry. Only a new create may resolve ordinal source IDs.
     """
     if create_sources:
-        from .public_alignment import fresh_matrix_ids,map_source_visuals
-        source_ids={entry['visualId']:guid for guid,entry in fresh_matrix_ids(expected['definition.json']['sheets']).items()}
-        actual=map_source_visuals(actual,source_ids);expected=map_source_visuals(expected,source_ids)
-        for doc in (actual,expected):
-            for p,part in doc.items():
-                if p.endswith('/sheet.json') and isinstance(part,dict):
-                    for rvp in (part.get('properties') or {}).get('reactiveVisualProperties') or []:
-                        if isinstance(rvp,dict) and isinstance(rvp.get('visualId'),str) and rvp['visualId'] in source_ids:
-                            rvp['visualId']=source_ids[rvp['visualId']]
+        actual,expected=_create_readback_parts(actual,expected)
     root=actual['definition.json'];want=expected['definition.json']
     if 'semanticModelReference' in want:
         contains(root.get('semanticModelReference'),want['semanticModelReference'],'semanticModelReference')
@@ -186,11 +191,13 @@ def verify_saved_definition(actual,expected,*,create_sources=False):
             'serviceAddedParts':schema_report({p:v for p,v in actual.items() if p not in expected}),
             'runtime':'not-tested'}
     try:
-        from .blend import validate_blend_references
+        from .blend import from_sheet_cache_requirements,validate_blend_references
         result['blendReferences']=validate_blend_references(actual)
+        result['sourceCacheReadiness']=from_sheet_cache_requirements(actual,create_sources=create_sources)
         result['authoredFields']=verify_authored(actual,expected,create_sources=create_sources)
         result['authoredSchemas']=require_public_schema_acceptance({p:actual[p] for p in expected})
-        result['geometry']=audit_geometry(actual,capture_geometry(expected))
+        geometry_actual,geometry_expected=_create_readback_parts(actual,expected) if create_sources else (actual,expected)
+        result['geometry']=audit_geometry(geometry_actual,capture_geometry(geometry_expected))
         if result['geometry']['status']!='passed':
             raise ValueError('READBACK: dashboard geometry differs: '+'; '.join(result['geometry']['findings']))
     except (ValueError,KeyError) as error:

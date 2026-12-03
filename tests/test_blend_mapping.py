@@ -15,6 +15,73 @@ from runtime.discovery import discover
 
 
 class BlendMappingTests(unittest.TestCase):
+    def cache_chain(self):
+        raw = {'definition.json': {'sheets': []}}
+        visuals = [str(UUID(int=i)) for i in range(1, 7)]
+        for i, visual in enumerate(visuals):
+            sheet_id = 'sheet-' + str(i + 1)
+            raw['definition.json']['sheets'].append({
+                'recordGuid': sheet_id, 'displayName': 'Stage ' + str(i + 1),
+                'isHidden': i < 5,
+                'workloadItemEntityVisuals': [{
+                    'visualId': visual, 'visualType': 'PLANNING' if i < 5 else 'ANALYTICS_PLUS',
+                }],
+            })
+            assignments = [] if i == 0 else [{'sourceType': 'Visual', 'visualId': visuals[i - 1]}]
+            if i == 4:
+                assignments.append({'sourceType': 'Visual', 'visualId': visuals[2]})
+            raw[f'sheets/{sheet_id}/visuals/{visual}/properties.json'] = {
+                'properties': {'pivotAssignments': assignments,
+                               'superFilterAssignments': [{'pivotAssignments': deepcopy(assignments)}]},
+            }
+        return raw, visuals
+
+    def test_source_cache_requirements_order_hidden_sources_without_claiming_readiness(self):
+        from runtime.blend import from_sheet_cache_requirements
+        raw, visuals = self.cache_chain()
+        before = deepcopy(raw)
+        report = from_sheet_cache_requirements(raw)
+        self.assertEqual(raw, before)
+        self.assertEqual(report['status'], 'requires-native-verification')
+        self.assertEqual([s['visualId'] for s in report['sourceReports']], visuals[:5])
+        self.assertTrue(all(s['hidden'] for s in report['sourceReports']))
+        self.assertTrue(all(s['cacheReadiness'] == 'not-tested' for s in report['sourceReports']))
+        self.assertEqual(report['sourceReports'][2]['consumerVisualIds'], visuals[3:5])
+        self.assertEqual(report['publicCacheInitialization'], 'unavailable')
+        # Sheet order is not dependency order, and embedded copies are not new cache owners.
+        raw['definition.json']['sheets'].reverse()
+        raw['definition.json']['sheets'][0]['workloadItemEntityVisuals'].append({
+            'visualId': visuals[0], 'visualType': 'PLANNING', 'isEmbedded': True,
+        })
+        self.assertEqual(from_sheet_cache_requirements(raw), report)
+
+    def test_source_cache_requirements_resolve_create_aliases_only_when_explicit(self):
+        from runtime.blend import from_sheet_cache_requirements
+        raw, visuals = self.cache_chain()
+        for path, part in raw.items():
+            if not path.endswith('/properties.json'):
+                continue
+            for assignment in part['properties']['pivotAssignments']:
+                assignment['visualId'] = str(visuals.index(assignment['visualId']) + 1)
+            part['properties']['superFilterAssignments'] = []
+        with self.assertRaisesRegex(ValueError, 'source visual is unresolved'):
+            from_sheet_cache_requirements(raw)
+        report = from_sheet_cache_requirements(raw, create_sources=True)
+        self.assertEqual([s['visualId'] for s in report['sourceReports']], visuals[:5])
+
+    def test_source_cache_requirements_reject_cycles_and_do_not_invent_native_sources(self):
+        from runtime.blend import from_sheet_cache_requirements
+        raw, visuals = self.cache_chain()
+        path = f'sheets/sheet-1/visuals/{visuals[0]}/properties.json'
+        raw[path]['properties']['pivotAssignments'] = [{'sourceType': 'Visual', 'visualId': visuals[3]}]
+        with self.assertRaisesRegex(ValueError, 'dependencies contain a cycle'):
+            from_sheet_cache_requirements(raw)
+        for path, part in raw.items():
+            if path.endswith('/properties.json'):
+                part['properties'] = {'pivotAssignments': [{'sourceType': 'PowerBI', 'id': 'Fact[Value]'}]}
+        self.assertEqual(from_sheet_cache_requirements(raw)['sourceReports'], [])
+        self.assertEqual(from_sheet_cache_requirements(raw)['status'], 'not-applicable')
+
     def composed_application(self):
         from runtime.planning_presentation import build_application
         from runtime.codec import load
@@ -30,6 +97,28 @@ class BlendMappingTests(unittest.TestCase):
             [{"sourceVisualId": source["visualId"],
               "measureToMember": {next(iter(source["measures"].values())): "All"}}], order=9)
         return compose_planning_blend(app, part, assignment), path
+
+    def test_consumed_blend_sources_require_readiness_and_participate_in_cycles(self):
+        from runtime.blend import from_sheet_cache_requirements
+        app, path = self.composed_application()
+        source = app["identities"][1]["visualId"]
+        target = app["identities"][0]["visualId"]
+        report = from_sheet_cache_requirements(app["raw"])
+        self.assertEqual(report["status"], "requires-native-verification")
+        entry, = report["sourceReports"]
+        self.assertEqual(entry["visualId"], source)
+        self.assertEqual(entry["consumerVisualIds"], [target])
+        self.assertEqual(entry["cacheReadiness"], "not-tested")
+        source_owner = app["identities"][1]
+        source_path = f"sheets/{source_owner['sheetId']}/visuals/{source}/properties.json"
+        app["raw"][source_path]["properties"]["pivotAssignments"].append({
+            "sourceType": "Visual", "visualId": target,
+        })
+        with self.assertRaisesRegex(ValueError, "dependencies contain a cycle"):
+            from_sheet_cache_requirements(app["raw"])
+        app["raw"][source_path]["properties"]["pivotAssignments"].pop()
+        app["raw"][path]["properties"]["pivotAssignments"].pop()
+        self.assertEqual(from_sheet_cache_requirements(app["raw"])["status"], "not-applicable")
 
     def test_public_client_rejects_empty_blend_before_credentials_or_journaling(self):
         from runtime.codec import pack

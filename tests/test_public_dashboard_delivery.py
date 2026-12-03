@@ -96,6 +96,93 @@ class PublicDashboardDelivery(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'READBACK: value'):
             verify_authored(exported,outgoing,create_sources=True)
 
+    def test_saved_verification_lists_source_cache_prerequisites_separately_from_static_acceptance(self):
+        from runtime.authoring_flow import verify_saved_definition
+        from runtime.definition_audit import audit_definition
+        from runtime.public_alignment import create_source_references,map_source_visuals
+        built,_=self.linked_application()
+        outgoing=unpack(create_source_references(pack(built['raw'])))
+        identities=fresh_matrix_ids(built['raw']['definition.json']['sheets'])
+        exported=map_source_visuals(outgoing,{v['visualId']:k for k,v in identities.items()})
+        before=deepcopy(exported)
+        report=verify_saved_definition(exported,exported)
+        self.assertEqual(report['status'],'passed-authored-definition')
+        self.assertEqual(report['runtime'],'not-tested')
+        readiness=report['sourceCacheReadiness']
+        self.assertEqual(readiness['status'],'requires-native-verification')
+        source,=readiness['sourceReports']
+        self.assertEqual(source['visualId'],built['identities'][0]['visualId'])
+        self.assertTrue(source['hidden'])
+        self.assertEqual(source['cacheReadiness'],'not-tested')
+        self.assertEqual(audit_definition(exported)['sourceCacheReadiness'],readiness)
+        self.assertEqual(exported,before)
+
+    def test_create_readback_geometry_resolves_placement_aliases_without_hiding_drift(self):
+        from runtime.authoring_flow import verify_saved_definition
+        from runtime.public_alignment import create_source_references,map_source_visuals
+        built,_=self.linked_application()
+        outgoing=unpack(create_source_references(pack(built['raw'])))
+        aliases={v['visualId']:k for k,v in fresh_matrix_ids(outgoing['definition.json']['sheets']).items()}
+        exported=map_source_visuals(outgoing,aliases)
+        for path,part in exported.items():
+            if path.endswith('/sheet.json'):
+                for entry in part['properties'].get('reactiveVisualProperties',[]):
+                    entry['visualId']=aliases.get(entry['visualId'],entry['visualId'])
+        before=deepcopy((exported,outgoing))
+        report=verify_saved_definition(exported,outgoing,create_sources=True)
+        self.assertEqual(report['status'],'passed-authored-definition')
+        self.assertEqual(report['geometry']['status'],'passed')
+        self.assertEqual((exported,outgoing),before)
+        self.assertEqual(verify_saved_definition(exported,outgoing)['status'],'failed')
+        placement=next(part['properties']['reactiveVisualProperties'][0]
+                       for path,part in exported.items()
+                       if path.endswith('/sheet.json') and part['properties'].get('reactiveVisualProperties'))
+        for field,value in (('originEntityId','unrelated-source'),('dimension',{'width':1,'height':1})):
+            previous=deepcopy(placement['properties'][field])
+            placement['properties'][field]=value
+            with self.subTest(field=field):
+                self.assertEqual(verify_saved_definition(exported,outgoing,create_sources=True)['status'],'failed')
+            placement['properties'][field]=previous
+
+    def test_recipe_delivery_keeps_unverified_source_caches_as_an_unresolved_phase(self):
+        from runtime.usecase_composer import deliver
+        built,_=self.linked_application()
+        config={'apiBase':'https://api.fabric.microsoft.com/v1','workspaceId':'workspace',
+                'tokenEnvironment':'UNSET_TEST_TOKEN','authorizedMutation':True,
+                'name':built['raw']['definition.json']['workloadItemName']}
+        for unreadable in (False,True):
+            with self.subTest(unreadable=unreadable),tempfile.TemporaryDirectory() as run:
+                directory=Path(run)
+                save(directory/'created-plan.json',{'status':201,'body':{'id':'synthetic-plan'}})
+                save(directory/'saved-definition.json',built['raw'])
+                readback=('read-failed','Synthetic read failure') if unreadable else ('present-in-saved-read',None)
+                with patch('runtime.usecase_composer.complete_recipe',return_value=(built,{'expected':{}},config['name'])), \
+                        patch('runtime.workflow.Client'), \
+                        patch('runtime.workflow.home_readback',return_value=readback), \
+                        patch('runtime.workflow.plan_operation') as create:
+                    result=deliver('synthetic',config,{},directory)
+                create.assert_not_called()
+                self.assertFalse(result['originalScopeComplete'])
+                self.assertEqual(result['runtimeValidation'],'requires-native-verification')
+                self.assertIn('source-cache-readiness',[error['phase'] for error in result['phaseErrors']])
+                self.assertNotIn('Complete',result['completion'])
+                self.assertEqual(load(directory/'source-cache-readiness.json'),result['sourceCacheReadiness'])
+                self.assertEqual(load(directory/'acceptance.json'),result)
+                if not unreadable:
+                    self.assertEqual(result['savedDefinition']['status'],'passed-authored-definition')
+
+    def test_unresolved_cache_sources_are_rejected_before_publication(self):
+        from runtime.public_alignment import map_source_visuals
+        from runtime.workflow import publish_application
+        built,_=self.linked_application()
+        built['raw']=map_source_visuals(built['raw'],{
+            built['identities'][0]['visualId']:'00000000-0000-4000-8000-000000000001'})
+        config={'name':built['raw']['definition.json']['workloadItemName'],'authorizedMutation':True}
+        with tempfile.TemporaryDirectory() as run,patch('runtime.workflow.Client') as client, \
+                self.assertRaisesRegex(ValueError,'cache source visual is unresolved'):
+            publish_application(config,built,run)
+        client.assert_not_called()
+
     def test_create_preserves_case_variant_source_part_paths(self):
         from runtime.public_alignment import create_source_references
         built,path=self.linked_application()

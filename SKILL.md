@@ -29,7 +29,7 @@ A live command reads its token from the environment variable named by the destin
 ### AVOID
 - Do not deploy synthetic fixtures, invent unresolved inputs, or substitute private workload routes, token exchanges or UI automation.
 - Do not package maintainer logs, credentials, task output or the whole working folder.
-- Do not treat a saved definition as proof of navigation, input, stored values or rendered layout.
+- Saved definitions or loaded grids do not prove cache readiness, stored values or rendered layout.
 
 ## Examples
 

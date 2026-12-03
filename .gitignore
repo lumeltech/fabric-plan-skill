@@ -15,3 +15,5 @@ __pycache__/
 /build/
 # Personal helper scripts.
 code.sh
+# Per-developer agent settings.
+/.claude/

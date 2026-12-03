@@ -25,6 +25,8 @@ def publish_application(config,authored,run):
         raise ValueError('Creation name and authored Plan name differ')
     require_public_schema_acceptance(raw)
     validate_plan(raw)
+    from .blend import from_sheet_cache_requirements
+    source_cache=from_sheet_cache_requirements(raw,create_sources=True)
     from .public_alignment import check_placements
     dashboards=[check_placements(raw,d) for d in authored.get('dashboardIdentities',[])]
     declared={s['recordGuid'] for s in raw['definition.json']['sheets'] if s['sheetType']=='REPORTING'}
@@ -39,6 +41,7 @@ def publish_application(config,authored,run):
             raise ValueError('Resume with the same destination, authored application and Home')
     else:
         save(checkpoint,signature)
+    save(run/'source-cache-readiness.json',source_cache)
     client=Client(config['apiBase'],config['tokenEnvironment'],config.get('allowedHosts'),run/'public-api')
     receipt=run/'created-plan.json'
     if (run/'public-api/create-blank.intent.json').exists() or (run/'initial-update.json').exists():
@@ -64,9 +67,32 @@ def publish_application(config,authored,run):
         from .authoring_flow import verify_saved_definition
         report=verify_saved_definition(load(run/'saved-definition.json'),raw,create_sources=True)
         save(run/'saved-verification.json',report)
+        source_cache=report.get('sourceCacheReadiness',source_cache)
+        save(run/'source-cache-readiness.json',source_cache)
         readback={'status':report['status'],'definition':'saved-definition.json','verification':'saved-verification.json',
+                  **({'sourceCacheReadiness':report['sourceCacheReadiness']} if 'sourceCacheReadiness' in report else {}),
                   **({'error':report['error']} if report.get('error') else {})}
-    return {'planId':plan,'home':home,'dashboards':dashboards,'import':created.get('status'),'savedDefinition':readback}
+    delivery={'planId':plan,'home':home,'dashboards':dashboards,'import':created.get('status'),'savedDefinition':readback,
+              'sourceCacheReadiness':source_cache,
+              'runtimeValidation':'requires-native-verification' if source_cache['sourceReports'] else 'not-run'}
+    delivery['phaseErrors']=delivery_findings(delivery)
+    return delivery
+
+def delivery_findings(delivery):
+    home=delivery['home'];errors=[]
+    if home['gap'] is not None:
+        errors.append({'phase':'home-role-content','status':'unsupported','error':home['gap']})
+    elif home.get('error'):
+        errors.append({'phase':'home-readback','status':'failed' if home['persistence']=='not-in-saved-read' else 'unverified',
+            'error':home['error'].rstrip('. ')+'; the Plan ID and run directory stay usable: the same command re-reads without creating a second Plan.'})
+    readback=delivery['savedDefinition']
+    if readback['status']=='failed':
+        errors.append({'phase':'definition-readback','status':'failed','error':readback['error']})
+    cache=delivery['sourceCacheReadiness']
+    if cache['sourceReports']:
+        errors.append({'phase':'source-cache-readiness','status':'unverified',
+                      'error':'Source cache readiness is unverified. '+cache['recovery']})
+    return errors
 
 def preflight(spec):
     requested=spec.get('requiredCapabilities')
@@ -173,20 +199,13 @@ def provision(config,model,spec,run):
     save(run/'dashboard-intent.json',capture_geometry(authored['raw']))
     delivery=publish_application(config,authored,run)
     plan=delivery['planId'];home=delivery['home'];dashboards=delivery['dashboards']
-    if home['gap'] is not None:
-        phase_errors=[{'phase':'home-role-content','status':'unsupported','error':home['gap']}]
-    elif home.get('error'):
-        phase_errors=[{'phase':'home-readback','status':'failed' if home['persistence']=='not-in-saved-read' else 'unverified',
-            'error':home['error'].rstrip('. ')+'; the Plan ID and run directory stay usable: the same command re-reads without creating a second Plan.'}]
-    else:
-        phase_errors=[]
-    if delivery['savedDefinition']['status']=='failed':
-        phase_errors.append({'phase':'definition-readback','status':'failed','error':delivery['savedDefinition']['error']})
+    phase_errors=delivery['phaseErrors']
     defaults=require_delivery_phases(authored,home_visible=home['show'],dashboard_geometry=[d['sheetGuid'] for d in dashboards],
         dashboard_visibility=[s['recordGuid'] for s in authored['raw']['definition.json']['sheets'] if s['sheetType']=='REPORTING' and not s['isHidden']])
     evidence={'planId':plan,'construction':'passed','mandatoryDefaults':defaults,'import':delivery.get('import'),
         'visibilitySource':'public-create','dashboardIntent':'dashboard-intent.json',
         'home':home,'dashboards':dashboards,'savedDefinition':delivery['savedDefinition'],
+        'sourceCacheReadiness':delivery['sourceCacheReadiness'],'runtimeValidation':delivery['runtimeValidation'],
         'calculation':'not-tested','inputEdits':'not-tested','connectedPropagation':'not-tested','rendering':'not-tested',
         'completion':'Supported application saved; evaluate retained scope and runtime checks separately',
         'coverage':scope['coverage'],'originalScopeComplete':scope['completeOriginalScope'] and not phase_errors,'phaseErrors':phase_errors}

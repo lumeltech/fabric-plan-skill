@@ -106,7 +106,14 @@ TEXT_SUFFIXES = {".md", ".json", ".py", ".yml", ".yaml", ".txt", ".cjs", ".js"}
 # +29 lines: complete Planning From Sheets cards/customSource/auto defaults/aggregation in
 # usecase_composer, enforce Planning From Sheets hygiene in planning_integrity, normalize create-time
 # reactiveVisualProperties in verify_authored, and preserve TMDL calculated columns in current_model.
-RUNTIME_CEILINGS = {"modules": 76, "lines": 11250, "subcommands": 49}
+# +75 lines: report From Sheets source-cache prerequisites upstream-first, including hidden
+# owners, in definition audits, saved verification and publication summaries. Reuse the
+# blend owner catalog; no cache-initialization route, module or subcommand was added.
+# +40 lines: include consumed reusable blend sources in cache prerequisites, validate their
+# graph before publication, and retain an unverified phase in both delivery paths even when
+# Home readback fails. Reuse create-only identity normalization for saved geometry as well
+# as authored fields; no public route, module or command was added.
+RUNTIME_CEILINGS = {"modules": 76, "lines": 11365, "subcommands": 49}
 
 
 def cli_subcommands():

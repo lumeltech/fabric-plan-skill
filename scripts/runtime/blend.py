@@ -199,15 +199,89 @@ def _owner_catalog(raw):
     return index, owners
 
 
-def _assignments(value):
+def _assignments(value, source_type='BlendMeasure'):
     if isinstance(value, dict):
-        if value.get('sourceType') == 'BlendMeasure':
+        if value.get('sourceType') == source_type:
             yield value
         for child in value.values():
-            yield from _assignments(child)
+            yield from _assignments(child, source_type)
     elif isinstance(value, list):
         for child in value:
-            yield from _assignments(child)
+            yield from _assignments(child, source_type)
+
+
+def from_sheet_cache_requirements(raw, *, create_sources=False):
+    """List native source initialization steps; exported references cannot prove cache readiness."""
+    validate_blend_references(raw)
+    index, owners = _owner_catalog(raw)
+    portable = {key.casefold(): key for key in owners}
+    aliases = {}
+    if create_sources:
+        from .public_alignment import fresh_matrix_ids
+        aliases = {entry['visualId']: key for key, entry in
+                   fresh_matrix_ids(raw[index['definition.json']]['sheets']).items()}
+    dependencies = {key: set() for key in owners}
+    consumers = {}
+    blend = raw.get(index.get('connectedplanning/blend.json'), {})
+    definitions = {item['blendMeasureId']: item for item in blend.get('blendMeasures', [])}
+
+    def connect(target, source_id):
+        source = portable.get(source_id.casefold()) if isinstance(source_id, str) else None
+        if source is None and isinstance(source_id, str):
+            source = aliases.get(source_id)
+        if source not in owners or owners[source]['visual'].get('visualType') != 'PLANNING':
+            raise ValueError('From Sheets cache source visual is unresolved: ' + str(source_id))
+        dependencies[target].add(source)
+        consumers.setdefault(source, set()).add(target)
+
+    for target, owner in owners.items():
+        if owner['propertiesPath'] is None:
+            continue
+        properties = raw[owner['propertiesPath']].get('properties') or {}
+        for assignment in _assignments(properties, 'Visual'):
+            connect(target, assignment.get('visualId'))
+        for assignment in _assignments(properties):
+            measure_id = assignment.get('sourceId') or assignment.get('id')
+            definition = definitions.get(measure_id)
+            if definition is None:
+                raise ValueError('BlendMeasure cache source definition is unresolved: ' + str(measure_id))
+            for source in definition['sources']:
+                connect(target, source.get('sourceVisualId'))
+
+    ordered, visiting, visited = [], set(), set()
+
+    def visit(source):
+        if source in visiting:
+            raise ValueError('From Sheets cache dependencies contain a cycle: ' + source)
+        if source in visited:
+            return
+        visiting.add(source)
+        for upstream in sorted(dependencies[source]):
+            visit(upstream)
+        visiting.remove(source)
+        visited.add(source)
+        ordered.append(source)
+
+    for source in sorted(consumers):
+        visit(source)
+    source_reports = []
+    for source in ordered:
+        sheet = owners[source]['sheet']
+        source_reports.append({
+            'sheetId': sheet['recordGuid'], 'sheetName': sheet['displayName'],
+            'visualId': source, 'hidden': sheet.get('isHidden', False),
+            'dependsOn': sorted(dependencies[source]),
+            'consumerVisualIds': sorted(consumers[source]),
+            'cacheReadiness': 'not-tested',
+        })
+    return {
+        'status': 'requires-native-verification' if source_reports else 'not-applicable',
+        'sourceReports': source_reports,
+        'publicCacheInitialization': 'unavailable',
+        'recovery': ('Open and save each source report in dependency order, then refresh consumers. '
+                     'Verify grids and charts for the current user, grain and filters; a loaded grid or '
+                     'saved definition does not prove source cache readiness.'),
+    }
 
 
 def validate_blend_references(raw):

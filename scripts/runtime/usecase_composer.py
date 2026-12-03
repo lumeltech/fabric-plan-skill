@@ -258,7 +258,7 @@ def complete_recipe(key, model, run, name=None):
             "base": "constructed",
             "modelFields": "resolved",
             "expected": case["expected"],
-            "pending": ["create/import", "role-specific Home publication"],
+            "pending": ["create/import", "source-cache readiness", "native rendering and edit propagation"],
             "runtimeValidation": "not run",
             "completeness": "Complete connected recipe composed locally",
         },
@@ -285,8 +285,12 @@ def deliver(key, config, model, run, name=None):
         "dashboards": delivery["dashboards"],
         "home": delivery["home"],
         "expected": case["expected"],
-        "runtimeValidation": "not-run",
-        "completion": "Complete connected recipe persisted and read back",
+        "sourceCacheReadiness": delivery["sourceCacheReadiness"],
+        "phaseErrors": delivery["phaseErrors"],
+        "originalScopeComplete": not delivery["phaseErrors"],
+        "runtimeValidation": delivery["runtimeValidation"],
+        "completion": ("Recipe saved; acceptance has unresolved phases" if delivery["phaseErrors"] else
+                       "Recipe definition persisted and read back; runtime checks not run"),
     }
     save(Path(run) / "acceptance.json", evidence)
     return evidence
