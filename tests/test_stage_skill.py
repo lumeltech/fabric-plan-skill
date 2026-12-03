@@ -25,7 +25,7 @@ class StagedSkillFolder(unittest.TestCase):
             skill = stager.stage(out)
             self.assertEqual(skill, Path(out) / "skills" / NAME)
             self.assertEqual({p.name for p in skill.iterdir()}, {"SKILL.md", "references", "scripts", "assets"})
-            self.assertEqual({p.name for p in Path(out).iterdir()}, {"skills"})
+            self.assertEqual({p.name for p in Path(out).iterdir()}, {"skills", "common"})
             staged = {p.relative_to(skill).as_posix() for p in skill.rglob("*") if p.is_file()}
             # Repository material never rides along: tests, CI, release notes, manifests, the README.
             self.assertEqual([n for n in staged if re.match(r"(tests|\.github|\.changeset)/|README|LICENSE$|apm\.yml", n)], [])
@@ -40,9 +40,13 @@ class StagedSkillFolder(unittest.TestCase):
             skill = stager.stage(out)
             targets = set(RELATIVE_LINK.findall((skill / "SKILL.md").read_text(encoding="utf-8")))
             self.assertTrue(SHARED <= targets)
-            for target in sorted(targets - SHARED):
+            for target in sorted(targets):
                 with self.subTest(link=target):
                     self.assertTrue((skill / target).is_file())
+            self.assertEqual(
+                {name.relative_to(ROOT).as_posix() for name in (ROOT / "common").rglob("*.md")},
+                set(stager.shared_guidance()),
+            )
 
     def test_staged_files_match_the_working_tree_byte_for_byte(self):
         # Pinned schemas and the vendored library are checked by hash at run time.
@@ -50,6 +54,10 @@ class StagedSkillFolder(unittest.TestCase):
             skill = stager.stage(out)
             for path in (p for p in skill.rglob("*") if p.is_file()):
                 self.assertEqual(path.read_bytes(), (ROOT / path.relative_to(skill)).read_bytes(), path.name)
+            for name in stager.shared_guidance():
+                staged = Path(out) / name
+                self.assertTrue(staged.is_file())
+                self.assertEqual(staged.read_bytes(), (ROOT / name).read_bytes())
 
     def test_evals_stage_beside_the_skill_never_inside_it(self):
         with tempfile.TemporaryDirectory() as out:
@@ -96,6 +104,15 @@ class StagedSkillFolder(unittest.TestCase):
                              ["forbidden literal 'internal-host.example' in references/runtime-guide.md"])
         with tempfile.TemporaryDirectory() as out:
             self.assertEqual(stager.forbidden_literals(out), stager.LOCAL_FORBIDDEN)
+            policy = Path(out) / stager.POLICY
+            policy.parent.mkdir(parents=True)
+            policy.write_text(json.dumps({"globalForbiddenLiterals": [{"literal": "Shared-Secret"}]}))
+            skill = stager.stage(out)
+            (Path(out) / "common" / "COMMON-CORE.md").write_text("Shared-Secret", encoding="utf-8")
+            self.assertEqual(
+                stager.check(skill, stager.forbidden_literals(out)),
+                ["forbidden literal 'shared-secret' in common/COMMON-CORE.md"],
+            )
 
     def test_command_line_stages_and_reports(self):
         with tempfile.TemporaryDirectory() as out, contextlib.redirect_stdout(io.StringIO()) as printed:

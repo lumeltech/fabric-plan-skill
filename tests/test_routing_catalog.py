@@ -29,10 +29,10 @@ MARKDOWN_LINK = re.compile(r"\[[^\]]+\]\(([^)\s]+)\)")
 # The only documents outside this package that shipped text may link: the shared Fabric
 # authentication guidance. SKILL.md links it by the relative path that resolves under skills/ in
 # skills-for-fabric, where a blocking gate requires those two links; the README, which stays in
-# this repository, links the public copy.
+# this repository, links the repository-local copy.
 SHARED_AUTH_TARGETS = {
     "SKILL.md": {"../../common/COMMON-CORE.md", "../../common/COMMON-CLI.md"},
-    "README.md": {"https://github.com/microsoft/skills-for-fabric/blob/main/common/COMMON-CLI.md"},
+    "README.md": {"common/COMMON-CLI.md"},
 }
 REFERENCE_LINK = re.compile(r"\]\(references/([A-Za-z0-9_-]+\.md)(?:#[^)\s]*)?\)")
 GAPS = ROOT / "assets/catalog" / "api-contract-gaps.json"

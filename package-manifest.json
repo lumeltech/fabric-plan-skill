@@ -30,6 +30,9 @@
       "apm.yml",
       "package-manifest.json"
     ],
+    "shared-guidance": [
+      "common/"
+    ],
     "offline-tests": [
       "tests/"
     ],

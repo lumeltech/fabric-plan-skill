@@ -73,7 +73,7 @@ part of the baseline fails `check-application-defaults` rather than passing with
 - For live operations, an access token in the `FABRIC_TOKEN` environment variable, issued for
   `https://api.fabric.microsoft.com`. Signing in and getting a token, for a user or a service
   principal, follow the shared Fabric
-  [authentication recipes](https://github.com/microsoft/skills-for-fabric/blob/main/common/COMMON-CLI.md#authentication-recipes);
+  [authentication recipes](common/COMMON-CLI.md#authentication-recipes);
   token expiry is covered in
   [Fabric Plan REST operations](references/plan-rest-api.md#getting-a-token).
   Local and offline commands need no token. Never write tokens into files.

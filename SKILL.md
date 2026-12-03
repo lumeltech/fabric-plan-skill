@@ -13,7 +13,7 @@ Run the Python CLI as `python scripts/plan.py` from this skill's root directory;
 
 ## Prerequisite Knowledge
 
-Shared Fabric guidance this skill relies on and does not repeat. The paths resolve when it is installed under `skills/` in skills-for-fabric; in a standalone copy, read the same files in the public `microsoft/skills-for-fabric` repository.
+Shared Fabric guidance this skill relies on and does not repeat. The paths resolve when staged under `skills/` beside the repository's `common/` folder, as the standalone packager does.
 
 - [COMMON-CORE.md § Authentication & Token Acquisition](../../common/COMMON-CORE.md#authentication--token-acquisition) — token audience and identity types.
 - [COMMON-CLI.md § Authentication Recipes](../../common/COMMON-CLI.md#authentication-recipes) — sign-in for users and service principals.

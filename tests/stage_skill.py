@@ -31,8 +31,6 @@ POLICY = Path(".github/config/public-content-policy.json")
 # is the one literal worth checking even without the target repository's policy file.
 LOCAL_FORBIDDEN = ("vally",)
 BYTECODE = ("__pycache__", ".pyc", ".pyo")
-
-
 def manifest():
     return json.loads((ROOT / "package-manifest.json").read_text(encoding="utf-8"))
 
@@ -68,6 +66,9 @@ def copy_files(names, destination, strip=""):
         shutil.copy2(ROOT / name, target)
     return len(names)
 
+def shared_guidance():
+    return working_files(manifest()["classification"]["shared-guidance"])
+
 
 def stage(out, with_evals=False):
     """Write the skill folder (and its evals) under ``out`` and return the staged skill folder."""
@@ -77,6 +78,7 @@ def stage(out, with_evals=False):
     if skill_dir.exists():
         shutil.rmtree(skill_dir)
     copy_files(working_files(manifest()["classification"]["skill-folder"]), skill_dir)
+    copy_files(shared_guidance(), out)
     if with_evals:
         evals = ROOT / "tests/evals"
         suites = sorted(p.name for p in evals.iterdir() if p.is_dir() and (p / "eval.yaml").is_file())
@@ -105,8 +107,13 @@ def check(skill_dir, literals=LOCAL_FORBIDDEN):
         f"unexpected entry in the skill folder: {path.name}"
         for path in sorted(skill_dir.iterdir()) if path.name not in allowed
     ]
-    for path in sorted(p for p in skill_dir.rglob("*") if p.is_file()):
-        relative = path.relative_to(skill_dir).as_posix()
+    paths = list(skill_dir.rglob("*"))
+    shared = skill_dir.parent.parent / "common"
+    if shared.exists():
+        paths.extend(shared.rglob("*"))
+    for path in sorted(p for p in paths if p.is_file()):
+        root = skill_dir if path.is_relative_to(skill_dir) else skill_dir.parent.parent
+        relative = path.relative_to(root).as_posix()
         if any(mark in relative for mark in BYTECODE):
             problems.append(f"bytecode in the skill folder: {relative}")
             continue

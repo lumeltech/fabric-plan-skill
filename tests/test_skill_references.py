@@ -87,7 +87,7 @@ class SkillReferences(unittest.TestCase):
         self.assertIn("(../../common/COMMON-CORE.md#authentication--token-acquisition)", skill)
         self.assertIn("(../../common/COMMON-CLI.md#authentication-recipes)", skill)
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("/common/COMMON-CLI.md#authentication-recipes)", readme)
+        self.assertIn("common/COMMON-CLI.md#authentication-recipes)", readme)
         for document in (ROOT / "SKILL.md", ROOT / "README.md", ROOT / "references/plan-rest-api.md"):
             text = document.read_text(encoding="utf-8")
             with self.subTest(document=document.name):
