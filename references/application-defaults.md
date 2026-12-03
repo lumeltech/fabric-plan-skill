@@ -129,6 +129,8 @@ fake images, temporary asset URLs or external links as substitutes for navigatio
 python scripts/plan.py check-application-defaults --input decoded.json --home home.json --out defaults-check.json
 ```
 
+Run it on a build that carries the profile; a build without it fails this check by
+design, so check that build with `check-import-contract` and `audit-definition`.
 This command checks Arial plus all five requirements in the supplied definition/content.
 It rejects non-Arial effective formatting overrides, not just the global font.
 It also rejects absent or hidden Page Navigators, wrong native kinds, orphan

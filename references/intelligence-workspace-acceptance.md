@@ -19,11 +19,11 @@ workspace, present and bind it, show it on Home, and fit it to a Reading viewpor
 
 ## Presentation, source binding and Home
 
-- Read the planning presentation guide. Normal application builds require rich
-  Intelligence dashboards above their embedded Planning grids. `present-planning`
-  writes the complete native TEXT header and semantic measure palette; build and
-  provision apply these new-application defaults, and
-  `check-application-presentation` checks coverage offline. An explicit request
+- Read the planning presentation guide. With the application-baseline profile,
+  builds require rich Intelligence dashboards above their embedded Planning grids.
+  `present-planning` writes the complete native TEXT header and semantic measure
+  palette; build and provision apply these defaults when the spec carries the
+  profile, and `check-application-presentation` checks coverage offline. An explicit request
   to skip runtime validation still takes precedence.
 - Read the measure source bindings guide before assigning or replacing measures.
   `resolve-measure-binding` constructs exact PowerBI, Visual and InfoBridge

@@ -100,7 +100,8 @@ five business recipes below carry the profile; the bundled finance spec does not
 
 ## Requirements
 
-- Python 3.11 or later. The runtime uses only the standard library.
+- Python 3.11 or later. The runtime uses only the standard library. Use `python3`
+  when `python` is not installed as a command.
 - Node.js 24 or later, for the bundled compressed-payload and HTTPS adapters. Set
   `FABRIC_PLAN_NODE` (and on managed Windows, `FABRIC_PLAN_HTTP_NODE`) to your Node
   executable when it is not on `PATH`.
@@ -142,10 +143,10 @@ Start a new agent session, then ask, for example:
 Run from the skill folder:
 
 ```text
-python scripts/plan.py --help
-python scripts/plan.py discover "workforce merit salary cost"
-python scripts/plan.py usecase list
-python scripts/plan.py validate --help
+python3 scripts/plan.py --help
+python3 scripts/plan.py discover "workforce merit salary cost"
+python3 scripts/plan.py usecase list
+python3 scripts/plan.py validate --help
 ```
 
 `discover` is read-only. Local builds write files, not workspace items. Commands that write to a

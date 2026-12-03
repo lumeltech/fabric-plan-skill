@@ -9,7 +9,7 @@ description: "Builds, validates, updates Fabric Planning (Plan) apps from a busi
 
 # Fabric Plan
 
-Run the Python CLI as `python scripts/plan.py` from this skill's root directory; data files live under `assets/`. Use a separate task directory for inputs, generated definitions and readbacks. Python 3.11+ and Node.js 24+ are required for the full offline workflow. The bundled client adds the telemetry header to every request, poll and retry, and the value identifies this skill only — never tenant, workspace, report, user or credential data.
+Run the Python CLI as `python3 scripts/plan.py` from this skill's root directory (use `python` only if that command resolves to Python 3); data files live under `assets/`. Use a separate task directory for inputs, generated definitions and readbacks. Python 3.11+ and Node.js 24+ are required for the full offline workflow. The bundled client adds the telemetry header to every request, poll and retry, and the value identifies this skill only — never tenant, workspace, report, user or credential data.
 
 ## Prerequisite Knowledge
 

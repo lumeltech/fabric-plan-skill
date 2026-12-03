@@ -206,5 +206,48 @@ class ProductFont(unittest.TestCase):
         self.assertEqual(product_font(kept), kept)
 
 
+class ProfiledRecipes(unittest.TestCase):
+    def test_every_recipe_carries_the_profile(self):
+        from runtime import usecases
+
+        for entry in usecases.catalog():
+            with self.subTest(recipe=entry['id']):
+                self.assertEqual(usecases.recipe(entry['id'])['spec'].get('profile'), PROFILE)
+
+    def test_a_composed_recipe_is_still_held_to_the_baseline(self):
+        # The composer reads the profile from the construction's build request, so a request that
+        # lost it would skip the baseline check silently. A recipe keeps it, and a missing Page
+        # Navigator is refused.
+        import copy
+        from runtime import usecases
+        from runtime.usecase_composer import compose
+
+        case = usecases.recipe('01-sales-targets')
+        native = {m['source'] for s in case['spec']['sheets'] for m in s['measures'] if m['kind'] == 'Native'}
+        fields = []
+        for key in usecases.field_requirements(case):
+            table, column = key.split('[', 1)
+            column = column[:-1]
+            numeric = column in ('Year', 'Quarter', 'MonthNumber') or column.endswith(('ID', 'Key'))
+            fields.append({'id': key, 'tableName': table, 'columnName': column,
+                           'columnType': 'Measure' if key in native else 'Column',
+                           'dataType': 'Double' if key in native else 'Int64' if numeric else 'String'})
+        model = {'reference': load(FIXTURES / 'model.json')['reference'], 'fields': fields}
+        with tempfile.TemporaryDirectory() as run:
+            base, case, _ = usecases.prepare(case, model, run, 'Offline baseline check')
+        self.assertEqual(compose(case, base)['buildRequest']['profile'], PROFILE)
+        broken = copy.deepcopy(base)
+        raw = broken['raw']
+        for sheet in raw['definition.json']['sheets']:
+            for visual in list(sheet.get('workloadItemEntityVisuals', [])):
+                stem = f"sheets/{sheet['recordGuid']}/visuals/{visual['visualId']}/"
+                if 'navigatorState' in raw.get(stem + 'properties.json', {}).get('properties', {}).get('visualState', {}):
+                    sheet['workloadItemEntityVisuals'].remove(visual)
+                    for name in [name for name in raw if name.startswith(stem)]:
+                        del raw[name]
+        with self.assertRaisesRegex(ValueError, 'Page Navigator'):
+            compose(case, broken)
+
+
 if __name__ == '__main__':
     unittest.main()

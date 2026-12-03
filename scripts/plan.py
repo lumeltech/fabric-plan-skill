@@ -370,7 +370,7 @@ def main():
         result=provision(load(args.config),load(args.model),load(args.spec),args.run)
         print(('Created/resumed Plan '+result['planId']+'; see acceptance.json for exact evidence stages.') if result.get('planId') else 'No independent supported sheet remains; see scope-coverage.json.')
     elif args.cmd=='api':
-        from runtime.transport import Client,plan_operation
+        from runtime.transport import Client,plan_operation,reject_duplicate_plan_name,validate_destination,model_reference_guard
         c=load(args.config); payload=load(args.payload) if args.payload else None
         if args.action not in ('export','list','get'):
             if args.action in ('create','update'):
@@ -378,9 +378,16 @@ def main():
                 raw=unpack(payload)
                 validate_plan(raw)
                 require_public_schema_acceptance(raw)
-            if c.get('authorizedMutation') is not True: raise ValueError('Set authorizedMutation only from current user-authorized scope')
-            if args.action=='update' and not c.get('baselineSha256'): raise ValueError('Update requires expected fresh baseline envelope hash')
+        validate_destination(c,args.action)
         client=Client(c['apiBase'],c['tokenEnvironment'],c.get('allowedHosts'),Path(args.run)/'api')
+        if args.action=='create':
+            name=payload.get('displayName') if isinstance(payload,dict) else c.get('name')
+            if not isinstance(name,str): name=c.get('name')
+            reject_duplicate_plan_name(client,c['workspaceId'],name)
+            c=dict(c,name=name)
+        if args.action in ('create','update') and payload:
+            raw=unpack(payload)
+            model_reference_guard(raw,c)
         result=plan_operation(client,c['workspaceId'],args.action,c.get('planId'),payload,c.get('name'),label=args.label,baseline_hash=c.get('baselineSha256'))
         if args.action=='export':
             result['baselineSha256']=definition_hash(result['body'])
