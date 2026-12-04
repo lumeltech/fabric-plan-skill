@@ -1,0 +1,5 @@
+name: plan-cli
+version: 0.1.1
+description: "Creates, edits, validates, and explains Microsoft Fabric Plan items."
+author: Microsoft Fabric
+license: MIT

@@ -1,0 +1,234 @@
+{
+ "_about": "Observed, not documented (2026-12-01): the sheet.json the Plan editor saves for an Intelligence sheet, with reactiveVisualProperties emptied, and the placement an embedded Planning grid gets in it (editor defaults). An API-written copy with one placement was saved as sent and rendered the owner's grid.",
+ "sheet": {
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/plan/definition/Sheets/Sheet/1.0.0/schema.json",
+  "properties": {
+   "assignmentColumnMap": {},
+   "canvasStyle": {
+    "background": {
+     "color": "#F5F5F5",
+     "imageUrl": "",
+     "isEnabled": true,
+     "opacity": 1,
+     "type": "color",
+     "value": "#ffffff"
+    },
+    "border": {
+     "color": "#E3E3E3",
+     "isEnabled": false,
+     "side": "all",
+     "width": 0
+    },
+    "cornerRadius": {
+     "isCustomCornerRadius": false,
+     "isEnabled": true,
+     "radiusBottomLeft": 0,
+     "radiusBottomRight": 0,
+     "radiusTopLeft": 0,
+     "radiusTopRight": 0
+    },
+    "dimension": {
+     "elementScalingUnit": "percentage",
+     "height": 900,
+     "type": "DEFAULT_16_9",
+     "width": 1600
+    },
+    "gridLineSettings": {
+     "gridColumns": null,
+     "gridLayoutType": "auto",
+     "gridRows": null,
+     "showGridLines": false,
+     "snapToGrid": false
+    },
+    "isAutoLayoutDisabled": false,
+    "isLocked": false,
+    "mobileCanvas": {
+     "editModeDimension": {
+      "height": 3200,
+      "width": 324
+     },
+     "runtimeDimension": {
+      "height": 3200,
+      "width": 324
+     }
+    },
+    "scrollToZoom": true,
+    "shadow": {
+     "angle": 135,
+     "blur": 12,
+     "color": "#000000",
+     "distance": 10,
+     "isEnabled": false,
+     "opacity": 16,
+     "placement": "outer",
+     "side": "bottom",
+     "width": 3
+    },
+    "showSmartGuide": true,
+    "showVisualGuide": false,
+    "verticalAlign": "top",
+    "wallpaper": {
+     "isEnabled": true,
+     "opacity": 1,
+     "value": {
+      "color": "#F5F5F5",
+      "imageUrl": "",
+      "type": "color"
+     }
+    }
+   },
+   "commentary": {
+    "annotation": {
+     "settings": {
+      "annotationText": {},
+      "hideAllAnnotations": false,
+      "indicator": {
+       "color": "#FFFFFF",
+       "size": 12,
+       "type": "custom"
+      },
+      "style": {
+       "borderAndCorner": {
+        "isEnabled": false
+       },
+       "cornerRadius": {
+        "isCustomCornerRadius": false,
+        "isEnabled": false,
+        "radiusBottomLeft": 0,
+        "radiusBottomRight": 0,
+        "radiusTopLeft": 0,
+        "radiusTopRight": 0
+       },
+       "padding": {
+        "bottom": 0,
+        "isCustomPadding": false,
+        "left": 0,
+        "right": 0,
+        "top": 0
+       },
+       "shadow": {
+        "isEnabled": false
+       }
+      },
+      "title": {}
+     }
+    },
+    "notes": {
+     "counter": 0,
+     "enableMarkerMode": false,
+     "markerData": [],
+     "settings": {
+      "displayStyle": "card",
+      "enable": true,
+      "floatSettings": {
+       "arrowColor": "#616161",
+       "arrowEnd": "arrow",
+       "arrowStyle": "solid",
+       "arrowWidth": 1,
+       "borderColor": "#E0E0E0",
+       "borderStyle": "solid",
+       "borderWidth": 1,
+       "displayNoteAs": "markerText",
+       "dragLineType": "line",
+       "horizontalAlign": "start",
+       "shape": "rect",
+       "verticalAlign": "start"
+      },
+      "footNotes": {
+       "footNoteColumn": 3,
+       "footNoteHeight": 15
+      },
+      "hideAllNotes": false,
+      "indicator": {
+       "color": "#117865",
+       "fontSize": 12,
+       "position": "LEFT",
+       "size": 16,
+       "type": "number"
+      },
+      "marker": {
+       "color": "#117865",
+       "pattern": "solid",
+       "size": 2,
+       "style": "pencil",
+       "textSize": 20
+      }
+     }
+    }
+   },
+   "controlPanePosition": "right",
+   "entityLevelVariables": [],
+   "excludedFilterContextAssignments": {},
+   "filterContextUserConfig": {},
+   "filterPanePosition": "RIGHT",
+   "pageLevelFilterAssignments": [],
+   "reactiveVisualProperties": [],
+   "sourceVisualsMeta": {},
+   "topPositionFilterExpandConfig": {
+    "expandedHeight": 250,
+    "isFilterPaneCollapsed": true
+   },
+   "visualGroupMap": {}
+  }
+ },
+ "placement": {
+  "lockAspectRatio": false,
+  "visualInteractions": {},
+  "visualStyles": {
+   "background": {
+    "backgroundColor": "#fff",
+    "isEnabled": true
+   },
+   "border": {
+    "color": "#ddd",
+    "isEnabled": true,
+    "side": "all",
+    "width": 1
+   },
+   "cornerRadius": {
+    "isCustomCornerRadius": false,
+    "isEnabled": true,
+    "radiusBottomLeft": 8,
+    "radiusBottomRight": 8,
+    "radiusTopLeft": 8,
+    "radiusTopRight": 8
+   },
+   "isTooltipEnabled": true,
+   "padding": {
+    "bottomPadding": 16,
+    "isCustomPaddingSize": false,
+    "isEnabled": true,
+    "leftPadding": 16,
+    "rightPadding": 16,
+    "topPadding": 16
+   },
+   "rotation": {
+    "isEnabled": false,
+    "transform": 0
+   },
+   "shadow": {
+    "angle": 0,
+    "blur": 12,
+    "color": "#000000",
+    "distance": 10,
+    "isEnabled": false,
+    "opacity": 16,
+    "placement": "outer",
+    "side": "bottom",
+    "width": 3
+   },
+   "tooltipPageId": "auto",
+   "tooltipStyle": {
+    "backgroundColor": "#FFFFFF",
+    "bold": false,
+    "fontFamily": "Segoe UI",
+    "fontSize": 12,
+    "italic": false,
+    "labelColor": "#252423",
+    "underline": false,
+    "valueColor": "#252423"
+   },
+   "tooltipType": "default"
+  }
+ }
+}

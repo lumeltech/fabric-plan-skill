@@ -1,0 +1,91 @@
+{
+ "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/plan/definition/Sheets/Sheet/1.0.0/schema.json",
+ "properties": {
+  "assignmentColumnMap": {},
+  "canvasStyle": {
+   "background": {
+    "color": "#EEF4F6",
+    "fillMode": "cover",
+    "imageUrl": "",
+    "isEnabled": true,
+    "opacity": 0,
+    "type": "color",
+    "value": "#EEF4F6"
+   },
+   "border": {
+    "color": "#D9E3E8",
+    "isEnabled": false,
+    "side": "all",
+    "width": 0
+   },
+   "cornerRadius": {
+    "isCustomCornerRadius": false,
+    "isEnabled": false,
+    "radiusBottomLeft": 0,
+    "radiusBottomRight": 0,
+    "radiusTopLeft": 0,
+    "radiusTopRight": 0
+   },
+   "dimension": {
+    "elementScalingUnit": "pixel",
+    "height": 1200,
+    "type": "custom",
+    "width": 1600
+   },
+   "gridLineSettings": {
+    "gridColumns": null,
+    "gridLayoutType": "custom",
+    "gridRows": null,
+    "showGridLines": false,
+    "snapToGrid": false
+   },
+   "isLocked": false,
+   "mobileCanvas": {
+    "editModeDimension": {
+     "height": 844,
+     "width": 390
+    },
+    "runtimeDimension": {
+     "height": 844,
+     "width": 390
+    }
+   },
+   "scrollToZoom": false,
+   "shadow": {
+    "angle": 135,
+    "blur": 8,
+    "color": "#E0E0E0",
+    "distance": 10,
+    "isEnabled": false,
+    "opacity": 70,
+    "placement": "outer",
+    "side": "bottom",
+    "width": 0
+   },
+   "showSmartGuide": true,
+   "showVisualGuide": true,
+   "verticalAlign": "top",
+   "wallpaper": {
+    "fillMode": "cover",
+    "isEnabled": false,
+    "opacity": 0,
+    "value": {
+     "color": "#EEF4F6",
+     "imageUrl": "",
+     "type": "color"
+    }
+   }
+  },
+  "controlPanePosition": "right",
+  "entityLevelVariables": [],
+  "filterPanePosition": "RIGHT",
+  "pageLevelFilterAssignments": [],
+  "reactiveVisualProperties": [],
+  "sourceVisualsMeta": {},
+  "topPositionFilterExpandConfig": {
+   "expandedHeight": 200,
+   "isFilterPaneCollapsed": false
+  },
+  "visualGroupMap": {}
+ }
+}

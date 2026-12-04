@@ -1,0 +1,609 @@
+{
+ "actionDotMidPercentage": 50,
+ "actionTargetValues": [
+  {
+   "actionConfig": {
+    "isSingleIcon": false
+   },
+   "color": "#36752b",
+   "filterIconColor": "",
+   "from": "MIN",
+   "fromPercentage": 0,
+   "iconConfig": {
+    "customIconBase64Value": "",
+    "icon": "cross",
+    "isCustomIcon": false
+   },
+   "id": "17255C8AF9AC",
+   "text": "#36752b",
+   "to": 20,
+   "toPercentage": 20
+  },
+  {
+   "actionConfig": {
+    "isSingleIcon": false
+   },
+   "color": "#519346",
+   "filterIconColor": "",
+   "from": 20,
+   "fromPercentage": 20,
+   "iconConfig": {
+    "customIconBase64Value": "",
+    "icon": "alert",
+    "isCustomIcon": false
+   },
+   "id": "CD6136457F8C",
+   "text": "#519346",
+   "to": 25,
+   "toPercentage": 25
+  },
+  {
+   "actionConfig": {
+    "isSingleIcon": false
+   },
+   "color": "#BFD5BB",
+   "filterIconColor": "",
+   "from": 25,
+   "fromPercentage": 25,
+   "iconConfig": {
+    "customIconBase64Value": "",
+    "icon": "tick",
+    "isCustomIcon": false
+   },
+   "id": "1A88C359FAF8",
+   "text": "#BFD5BB",
+   "to": 30,
+   "toPercentage": 30
+  },
+  {
+   "actionConfig": {
+    "isSingleIcon": false
+   },
+   "color": "#DAE7D9",
+   "filterIconColor": "",
+   "from": 30,
+   "fromPercentage": 30,
+   "iconConfig": {
+    "customIconBase64Value": "",
+    "isCustomIcon": false
+   },
+   "id": "F63704BAA06C",
+   "text": "#DAE7D9",
+   "to": 35,
+   "toPercentage": 35
+  },
+  {
+   "actionConfig": {
+    "isSingleIcon": false
+   },
+   "color": "#D8E6D8",
+   "filterIconColor": "",
+   "from": 35,
+   "fromPercentage": 35,
+   "iconConfig": {
+    "customIconBase64Value": "",
+    "isCustomIcon": false
+   },
+   "id": "A9DDEEB827F3",
+   "text": "#D8E6D8",
+   "to": 40,
+   "toPercentage": 40
+  },
+  {
+   "actionConfig": {
+    "isSingleIcon": false
+   },
+   "color": "#F3D6D7",
+   "filterIconColor": "",
+   "from": 60,
+   "fromPercentage": 60,
+   "iconConfig": {
+    "customIconBase64Value": "",
+    "isCustomIcon": false
+   },
+   "id": "69B2D652378C",
+   "text": "#F3D6D7",
+   "to": 65,
+   "toPercentage": 65
+  },
+  {
+   "actionConfig": {
+    "isSingleIcon": false
+   },
+   "color": "#E5A0A2",
+   "filterIconColor": "",
+   "from": 65,
+   "fromPercentage": 65,
+   "iconConfig": {
+    "customIconBase64Value": "",
+    "isCustomIcon": false
+   },
+   "id": "9287D702F962",
+   "text": "#E5A0A2",
+   "to": 70,
+   "toPercentage": 70
+  },
+  {
+   "actionConfig": {
+    "isSingleIcon": false
+   },
+   "color": "#D86C66",
+   "filterIconColor": "",
+   "from": 70,
+   "fromPercentage": 70,
+   "iconConfig": {
+    "customIconBase64Value": "",
+    "isCustomIcon": false
+   },
+   "id": "3BD80307F65B",
+   "text": "#D86C66",
+   "to": 75,
+   "toPercentage": 75
+  },
+  {
+   "actionConfig": {
+    "isSingleIcon": false
+   },
+   "color": "#CF4D4A",
+   "filterIconColor": "",
+   "from": 75,
+   "fromPercentage": 75,
+   "iconConfig": {
+    "customIconBase64Value": "",
+    "isCustomIcon": false
+   },
+   "id": "44610EE9C61B",
+   "text": "#CF4D4A",
+   "to": 80,
+   "toPercentage": 80
+  },
+  {
+   "actionConfig": {
+    "isSingleIcon": false
+   },
+   "color": "#BA301B",
+   "filterIconColor": "",
+   "from": 80,
+   "fromPercentage": 80,
+   "iconConfig": {
+    "customIconBase64Value": "",
+    "isCustomIcon": false
+   },
+   "id": "8C84C69BCF0C",
+   "text": "#BA301B",
+   "to": "MAX",
+   "toPercentage": 100
+  }
+ ],
+ "applyBackgroundColor": false,
+ "applyClassificationToCharts": true,
+ "applyTextColor": true,
+ "applyTextColorForBubble": false,
+ "autoFontColor": true,
+ "background": "#F5F5F5",
+ "basedOn": "",
+ "basedOnMeasureName": "",
+ "bold": false,
+ "borderPosition": "left",
+ "borderWidth": 4,
+ "bubbleBasedOn": "",
+ "bubbleColor": "#0881c7",
+ "bubbleOverlay": true,
+ "classificationPosition": "left",
+ "classificationType": "icon",
+ "color": "#A60000",
+ "colorCodeBasedOn": "",
+ "colorCodeColorFor": "font",
+ "colorOnly": false,
+ "colorScaleApplyTo": "seq",
+ "colorScaleColorFor": "background",
+ "colorScheme": {
+  "colors": [
+   "#d0e1f2",
+   "#94c4df",
+   "#4a98c9",
+   "#1764ab",
+   "#08306b"
+  ],
+  "maxColor": "green",
+  "middleColor": "blue",
+  "minColor": "red",
+  "numberOfRanges": 5,
+  "selectedColorScheme": "Blues"
+ },
+ "columnRuleFor": "both",
+ "columnRuleType": "default",
+ "conditionalOperator": "or",
+ "conditions": [
+  {
+   "aggregationType": "includes",
+   "basedOn": "",
+   "calculationMeasure1": "",
+   "calculationMeasure2": "",
+   "calculationOperator": "+",
+   "calculationType1": "value",
+   "calculationType2": "measure",
+   "calculationValue1": 0,
+   "calculationValue2": 100,
+   "comparisonDate": {
+    "$D": 1,
+    "$H": 0,
+    "$L": "en",
+    "$M": 0,
+    "$W": 6,
+    "$d": "2000-01-01T00:00:00.000Z",
+    "$isDayjsObject": true,
+    "$m": 0,
+    "$ms": 0,
+    "$s": 0,
+    "$x": {},
+    "$y": 2000
+   },
+   "comparisonDimension": "",
+   "comparisonMeasure": "",
+   "comparisonText": "",
+   "comparisonValue": 0,
+   "conditionType": "singleMeasure",
+   "count": 10,
+   "dateBoundary": "none",
+   "dateCompareType": "custom",
+   "dimension": "",
+   "dimensionMembers": [],
+   "dynamicOperation": "includes",
+   "from": 0,
+   "fromMeasure": "",
+   "gapRange": null,
+   "isAllSelected": false,
+   "isSkipOffSet": false,
+   "measureMembers": [
+    {
+     "displayName": "All",
+     "key": "allSelected",
+     "value": "allSelected"
+    }
+   ],
+   "measureMembersObj": {
+    "allSelected": true
+   },
+   "name": "Condition 0",
+   "offSetRange": null,
+   "operator": "<",
+   "periodOperator": ">",
+   "to": 100,
+   "toMeasure": "",
+   "valueType": "static",
+   "variableDateRange": null,
+   "variableMultiSelectMember": "default",
+   "variablePeriodRange": null,
+   "variablePeriodType": "day"
+  }
+ ],
+ "customIconBase64Value": "",
+ "customIconName": "",
+ "displayName": "",
+ "enableCustom": false,
+ "enabled": true,
+ "excludeColumnTotal": false,
+ "excludeRowTotal": false,
+ "gradientColorMax": "#41A4FF",
+ "gradientColorMin": "#a0d1ff",
+ "gradientPlacement": "left",
+ "gradientValueMax": null,
+ "gradientValueMin": null,
+ "hatched": false,
+ "hatchedLineColor": "#DDDDDD",
+ "heatMapType": "columnHeatMap",
+ "hideCell": false,
+ "highlightedColumnMembers": null,
+ "highlightedMeasure": "",
+ "highlightedMeasureName": "",
+ "highlightedRowMembers": null,
+ "icon": "down",
+ "iconColor": "#A60000",
+ "iconGroupName": "accept",
+ "iconGroupValueType": "percent",
+ "iconGroupValues": [
+  {
+   "color": "rgba(0,128,0,0.8)",
+   "filterIconColor": "",
+   "from": "MIN",
+   "fromPercentage": 0,
+   "iconConfig": {
+    "customIconBase64Value": "",
+    "icon": "cross",
+    "isCustomIcon": false
+   },
+   "id": "CDEB783106FB",
+   "to": 10,
+   "toPercentage": 10
+  },
+  {
+   "color": "rgba(217,179,0,0.8)",
+   "filterIconColor": "",
+   "from": 10,
+   "fromPercentage": 10,
+   "iconConfig": {
+    "customIconBase64Value": "",
+    "icon": "alert",
+    "isCustomIcon": false
+   },
+   "id": "1EFD072E9606",
+   "to": 30,
+   "toPercentage": 30
+  },
+  {
+   "color": "rgba(230,108,55,0.8)",
+   "filterIconColor": "",
+   "from": 30,
+   "fromPercentage": 30,
+   "iconConfig": {
+    "customIconBase64Value": "",
+    "icon": "tick",
+    "isCustomIcon": false
+   },
+   "id": "FAFB42A1BDBC",
+   "to": "MAX",
+   "toPercentage": 100
+  }
+ ],
+ "iconPosition": "left",
+ "iconType": "icon",
+ "impactChartElements": [
+  {
+   "label": "chart",
+   "value": "chart"
+  }
+ ],
+ "includeNull": false,
+ "invertColor": false,
+ "isCustomIcon": false,
+ "isGradientBubble": false,
+ "isIconGroupAltered": false,
+ "isIconPresent": true,
+ "isLeftAlignIcon": true,
+ "isTextGroupAltered": false,
+ "italic": false,
+ "lineColor": "#666666",
+ "lineStyle": 1,
+ "linkIcon": true,
+ "name": "",
+ "negativeColor": "#a0d1ff",
+ "newRule": true,
+ "positiveColor": "#41A4FF",
+ "ranking": {
+  "basedOn": null,
+  "column_measure_id": null,
+  "rank_by": {
+   "Value": 5
+  },
+  "rank_type": "Top",
+  "row_dimension_id": null
+ },
+ "rankingBuckets": [
+  {
+   "color": "#e66c3780",
+   "filterIconColor": "",
+   "from": "MIN",
+   "fromPercentage": 0,
+   "id": "D02513ADB2BE",
+   "to": 9,
+   "toPercentage": 9
+  },
+  {
+   "color": "#e66c378c",
+   "filterIconColor": "",
+   "from": 9,
+   "fromPercentage": 9,
+   "id": "538156B2E250",
+   "to": 18,
+   "toPercentage": 18
+  },
+  {
+   "color": "#e66c3799",
+   "filterIconColor": "",
+   "from": 18,
+   "fromPercentage": 18,
+   "id": "9643CDB5A96B",
+   "to": 27,
+   "toPercentage": 27
+  },
+  {
+   "color": "#e66c37a6",
+   "filterIconColor": "",
+   "from": 27,
+   "fromPercentage": 27,
+   "id": "E6C38FC7444C",
+   "to": 36,
+   "toPercentage": 36
+  },
+  {
+   "color": "#e66c37b3",
+   "filterIconColor": "",
+   "from": 36,
+   "fromPercentage": 36,
+   "id": "B50BCAA75205",
+   "to": 45,
+   "toPercentage": 45
+  },
+  {
+   "color": "#e66c37bf",
+   "filterIconColor": "",
+   "from": 45,
+   "fromPercentage": 45,
+   "id": "65327EDF7B24",
+   "to": 54,
+   "toPercentage": 54
+  },
+  {
+   "color": "#e66c37cc",
+   "filterIconColor": "",
+   "from": 54,
+   "fromPercentage": 54,
+   "id": "D6756C27C87F",
+   "to": 63,
+   "toPercentage": 63
+  },
+  {
+   "color": "#e66c37d9",
+   "filterIconColor": "",
+   "from": 63,
+   "fromPercentage": 63,
+   "id": "AA01AF5BCF2A",
+   "to": 72,
+   "toPercentage": 72
+  },
+  {
+   "color": "#e66c37e6",
+   "filterIconColor": "",
+   "from": 72,
+   "fromPercentage": 72,
+   "id": "8169011E6EE2",
+   "to": 81,
+   "toPercentage": 81
+  },
+  {
+   "color": "#e66c37f2",
+   "filterIconColor": "",
+   "from": 81,
+   "fromPercentage": 81,
+   "id": "813F42DE996B",
+   "to": 90,
+   "toPercentage": 90
+  },
+  {
+   "color": "#e66c37",
+   "filterIconColor": "",
+   "from": 90,
+   "fromPercentage": 90,
+   "id": "D231BC6A123E",
+   "to": "MAX",
+   "toPercentage": 100
+  }
+ ],
+ "rankingBucketsValueType": "percent",
+ "ratingDetailPosition": "none",
+ "ratingIcons": [
+  "cross",
+  "alert",
+  "tick"
+ ],
+ "ratingTextColor": "#e66c37",
+ "reverseRating": false,
+ "ruleFor": "both",
+ "ruleLogs": [],
+ "ruleType": "rule",
+ "selectedColumnMeasures": null,
+ "shapeColor": "#e66c37",
+ "shapeCount": 5,
+ "targetValueType": "percent",
+ "targetValues": [
+  {
+   "color": "rgba(0,128,0,0.8)",
+   "filterIconColor": "",
+   "from": "MIN",
+   "fromPercentage": 0,
+   "id": "53ABACF67B72",
+   "to": 10,
+   "toPercentage": 10
+  },
+  {
+   "color": "rgba(217,179,0,0.8)",
+   "filterIconColor": "",
+   "from": 10,
+   "fromPercentage": 10,
+   "id": "18033163D220",
+   "to": 30,
+   "toPercentage": 30
+  },
+  {
+   "color": "rgba(230,108,55,0.8)",
+   "filterIconColor": "",
+   "from": 30,
+   "fromPercentage": 30,
+   "id": "65C1DBFE46EE",
+   "to": "MAX",
+   "toPercentage": 100
+  }
+ ],
+ "text": "",
+ "textBackground": false,
+ "textColorFor": "font",
+ "textDetailPosition": "none",
+ "textGroupName": "segmentation",
+ "textGroupValueType": "percent",
+ "textGroupValues": [
+  {
+   "color": "#D64550",
+   "filterIconColor": "",
+   "from": "MIN",
+   "fromPercentage": 0,
+   "iconConfig": {
+    "customIconBase64Value": "",
+    "isCustomIcon": false
+   },
+   "id": "85104FC29AFF",
+   "text": "VERY LOW",
+   "to": 20,
+   "toPercentage": 20
+  },
+  {
+   "color": "#e3828a",
+   "filterIconColor": "",
+   "from": 20,
+   "fromPercentage": 20,
+   "iconConfig": {
+    "customIconBase64Value": "",
+    "isCustomIcon": false
+   },
+   "id": "79F3E2D10EEE",
+   "text": "LOW",
+   "to": 40,
+   "toPercentage": 40
+  },
+  {
+   "color": "#f8ca50",
+   "filterIconColor": "",
+   "from": 40,
+   "fromPercentage": 40,
+   "iconConfig": {
+    "customIconBase64Value": "",
+    "isCustomIcon": false
+   },
+   "id": "5C34013BB32F",
+   "text": "MEDIUM",
+   "to": 60,
+   "toPercentage": 60
+  },
+  {
+   "color": "#00CC00",
+   "filterIconColor": "",
+   "from": 60,
+   "fromPercentage": 60,
+   "iconConfig": {
+    "customIconBase64Value": "",
+    "isCustomIcon": false
+   },
+   "id": "F4C9ED9EACC8",
+   "text": "HIGH",
+   "to": 80,
+   "toPercentage": 80
+  },
+  {
+   "color": "#008000",
+   "filterIconColor": "",
+   "from": 80,
+   "fromPercentage": 80,
+   "iconConfig": {
+    "customIconBase64Value": "",
+    "isCustomIcon": false
+   },
+   "id": "BCEDED244718",
+   "text": "VERY HIGH",
+   "to": "MAX",
+   "toPercentage": 100
+  }
+ ],
+ "underline": false,
+ "underlineColor": "#000000",
+ "webUrlBasedOn": ""
+}
