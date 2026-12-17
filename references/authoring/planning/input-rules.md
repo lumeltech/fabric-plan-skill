@@ -27,6 +27,11 @@
 > quarter without it); a value above a parameter cap was rejected with
 > "violates '<rule name>'". A spread needs an input added with `"distribute": true`.
 >
+> **A Forecast column spreads without a rule**: a value typed on its subtotal
+> goes to the open children through the Forecast's own saved setting (Planning
+> forecast reference, forecast.md). Don't refuse that request or add a rule for
+> it; a weighted rule here takes Number inputs, not a Forecast.
+>
 > **Permissions**: Update Definition needs read/write on the Plan and
 > `Item.ReadWrite.All`. Uses the existing `az`
 > sign-in; if a token call fails, ask the user to sign in.

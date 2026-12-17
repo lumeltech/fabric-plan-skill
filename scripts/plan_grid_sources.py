@@ -109,8 +109,10 @@ def grain_problem(dest_props: dict, source_props: dict, rollup: bool = True) -> 
 
 
 def resolve_source(grids: list[dict], dest_visual: str, dest_props: dict, request: dict, where: str,
-                   rollup: bool = True) -> dict:
+                   rollup: bool = True, grain: bool = True) -> dict:
     """Find the source grid and column of a fromSheet request and check that it can be bound.
+
+    `grain=False` skips the row/column check (a Blend's per-axis rules decide the grain instead).
 
     `grids` is every Planning grid of the definition: [{sheet, visualId, props, dataInput}].
     """
@@ -144,7 +146,7 @@ def resolve_source(grids: list[dict], dest_visual: str, dest_props: dict, reques
     if kind not in SOURCE_KINDS:
         raise ChartSpecError(f"{where}: {label!r} is a {kind} column; only model values, Number input, formula and "
                              "Forecast columns can be bound")
-    problem = grain_problem(dest_props, source["props"], rollup)
+    problem = grain_problem(dest_props, source["props"], rollup) if grain else None
     if problem:
         raise ChartSpecError(f"{where}: {source['sheet'].get('displayName')!r}: {problem}. Other roll-ups "
                              "(blend mapping) are not supported")

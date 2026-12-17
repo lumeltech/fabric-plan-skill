@@ -19,8 +19,8 @@
 > sheet being added or deleted. Reordering and hiding sheets use
 > Brownfield advanced in the SKILL.md index; this lifecycle flow never edits a
 > sheet's or visual's content, never changes the semantic model binding, and never
-> adds visuals, field or pivot assignments, measures, inputs, writeback
-> destinations, canvas or comment settings here. Charts are added by
+> adds visuals, field or pivot assignments, measures, inputs, canvas or
+> comment settings here. Charts are added by
 > `references/authoring/intelligence/charts.md`, which can add a new Intelligence sheet in the same update;
 > rows, columns and values of a Planning grid by `references/authoring/planning/grid.md`,
 > which can add a new Planning sheet in the same update. Existing saved sheet
@@ -56,8 +56,8 @@ entry has a `recordGuid` (the sheet id), a `displayName`, a `sheetType`
 - An **Intelligence** sheet is only its entry, with an empty visuals list. It needs
   no other part.
 - A **Planning** sheet is its entry plus one registered Planning visual, which has
-  two parts: `properties.json` and `writeback.json` under
-  `sheets/<sheetId>/visuals/<visualId>/`.
+  two empty parts under `sheets/<sheetId>/visuals/<visualId>/`, which
+  `plan_sheet.py add` writes (below).
 
 An empty Plan returns only `definition.json` (with `"sheets": []`) and `.platform`.
 A Plan does **not** need a semantic model for a sheet to be added, but the sheet has
@@ -99,8 +99,9 @@ SKILL.md). Always pass `--resource https://api.fabric.microsoft.com` and the
 
 ## Sheet shapes
 
-Generate a fresh random UUID (v4) for every sheet id and visual id. Send no `order`
-property. The id of a sheet is also its folder name in part paths.
+`plan_sheet.py add` builds every new sheet: it generates a fresh random UUID (v4)
+for each sheet and visual id, sends no `order` property, and uses these entries.
+The id of a sheet is also its folder name in part paths.
 
 **Intelligence entry**, appended to `sheets`:
 
@@ -118,45 +119,8 @@ property. The id of a sheet is also its folder name in part paths.
     { "visualType": "PLANNING", "visualId": "<visualId>", "isEmbedded": false } ] }
 ```
 
-A Planning sheet also adds these two parts, each `InlineBase64` (UTF-8 JSON,
-base64-encoded):
-
-`sheets/<sheetId>/visuals/<visualId>/writeback.json`
-
-```json
-{ "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/plan/definition/Planning/Writeback/1.0.0/schema.json",
-  "destinations": [] }
-```
-
-`sheets/<sheetId>/visuals/<visualId>/properties.json`
-
-```json
-{ "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/plan/definition/Planning/Properties/1.0.0/schema.json",
-  "eventTriggers": [],
-  "properties": {
-    "advanceLookup": [],
-    "dimension": { "height": 0.49, "width": 0.99 },
-    "layerProperties": { "layerProperties": { "groupIds": [], "isHidden": false, "name": "Planning" }, "order": 0 },
-    "pivotAssignments": [],
-    "position": { "x": 0.005, "y": 0.005 },
-    "splitByCategory": { "pivotValueAssignments": [], "splitByCategoryAssignments": [], "splitByCategoryItems": [], "splitByDelimiter": "-" },
-    "superFilterAssignments": [],
-    "visualState": {},
-    "visualStyles": {
-      "background": { "backgroundColor": "#FFFFFF", "isEnabled": false },
-      "border": { "color": "#DDDDDD", "isEnabled": false, "side": "all", "width": 1 },
-      "cornerRadius": { "isCustomCornerRadius": false, "isEnabled": true, "radiusBottomLeft": 0, "radiusBottomRight": 0, "radiusTopLeft": 0, "radiusTopRight": 0 },
-      "isTooltipEnabled": true,
-      "padding": { "bottomPadding": 5, "isCustomPaddingSize": false, "isEnabled": true, "leftPadding": 5, "rightPadding": 5, "topPadding": 5 },
-      "rotation": { "isEnabled": false, "transform": 0 },
-      "shadow": { "angle": 135, "blur": 12, "color": "#000000", "distance": 10, "isEnabled": false, "opacity": 16, "placement": "outer", "side": "bottom", "width": 3 },
-      "tooltipPageId": "auto",
-      "tooltipStyle": { "backgroundColor": "#FFFFFF", "bold": false, "fontFamily": "Segoe UI", "fontSize": 12, "italic": false, "labelColor": "#252423", "underline": false, "valueColor": "#252423" },
-      "tooltipType": "default"
-    },
-    "visualType": 80
-  } }
-```
+A Planning sheet also gets its visual's two empty parts (the default
+`properties.json` and an empty settings part). Never write them by hand.
 
 `pivotAssignments` stays empty here: grid fields are added by
 `references/authoring/planning/grid.md`.
@@ -172,14 +136,18 @@ base64-encoded):
    overlapping Get Definitions stay `Running` for many minutes.
 2. **Decode `definition.json`** and read its `sheets` array and whether it has a
    `semanticModelReference`.
-3. **Build the update body.** Send back **every part Get Definition returned**,
-   byte-for-byte, except `definition.json`, where only the new entries are appended
-   to `sheets`; keep every existing entry, id and property as it was. Add the new
-   Planning visual parts. Do not add, drop or edit any other part.
+3. **Build the update body** with `python3 <skill>/scripts/plan_sheet.py add
+   --definition getdef.json --spec sheets.json --out body.json`, where `sheets.json`
+   is `{"sheets": [{"type": "planning", "name": "Forecast"}, {"type": "intelligence"}]}`.
+   Give the user's names; leave `name` out for the `Intelligence N` / `Planning N`
+   default. It refuses a name already used (ignoring case) and an unknown type, sends
+   back every returned part byte-for-byte, appends only the new entries to `sheets`,
+   adds each Planning visual's parts and checks the result. Fix any error it prints;
+   never edit `body.json`.
 4. **Send Update Definition**, the
    [Update Plan Definition](https://learn.microsoft.com/en-us/rest/api/fabric/plan/items/update-plan-definition)
-   operation, exactly once, with every new sheet in the same request: write `{"definition":{"parts":[ ... ]}, "source": <the "source" of getdef.json>}` to
-   `body.json` and run `python3 <skill>/scripts/plan_chart.py update --workspace <workspaceId>
+   operation, exactly once, with every new sheet in the same request: run
+   `python3 <skill>/scripts/plan_chart.py update --workspace <workspaceId>
    --plan <planId> --body body.json`. It sends one request with no query string,
    waits for the operation and never fetches a `/result` (an update has none).
 5. **If it does not finish.** On exit `3`, or if it was stopped, rerun `update`
@@ -213,8 +181,7 @@ Deleting removes the sheet entry and every part under its folder.
    needs one sheet, name it, and send nothing. Never delete the last sheet.
 3. **Check for content.** An empty sheet is one of the shapes in
    [Sheet shapes](#sheet-shapes): an Intelligence entry with no visuals, or a
-   Planning entry whose only parts are the empty `properties.json` and
-   `writeback.json`. If the sheet holds anything more (an Intelligence visual, a
+   Planning entry whose only parts are its two empty visual parts. If the sheet holds anything more (an Intelligence visual, a
    Planning field assignment or any other part under `sheets/<sheetId>/`), say what
    will be lost and wait for an explicit yes in a later reply, even when the request
    named the sheet. Deletion cannot be undone from here. After the yes, run Get
@@ -229,8 +196,8 @@ Deleting removes the sheet entry and every part under its folder.
 5. **Build the update body.** Send back every returned part byte-for-byte except:
    `definition.json` loses the sheet's entry and nothing else, and every part whose
    path starts with `sheets/<sheetId>/` is left out. Leave the other parts as
-   returned; the service removes `cube/cube.json` and `connectedPlanning/infobridge.json`
-   by itself once no Planning sheet needs them.
+   returned; the service removes `connectedPlanning/infobridge.json` and other
+   Plan-level parts it added by itself once no Planning sheet needs them.
 6. Send Update Definition exactly once and wait as in step 5 of
    [Add the sheets](#add-the-sheets), then [verify](#verify-with-a-readback).
 
@@ -240,13 +207,15 @@ Run `getdef` again (once, to `readback.json`), decode `definition.json`, and con
 
 - **Add:** each new sheet's `recordGuid`, `displayName` and `sheetType` are present in
   `sheets`; for a Planning sheet, its visual is registered with `visualType`
-  `PLANNING` and the visual's `properties.json` and `writeback.json` came back.
+  `PLANNING` and both of the visual's parts came back. For an add, also run
+  `plan_sheet.py check --body body.json --definition readback.json`; it must print
+  `"verified": true`.
 - **Rename:** the entry with the same `recordGuid` now has the new `displayName`.
 - **Delete:** no entry has the deleted `recordGuid` and no part path starts with
   `sheets/<sheetId>/`.
 - Every other sheet entry and every other pre-existing part is unchanged.
 
-The service adds `cube/cube.json` and `connectedPlanning/infobridge.json` after a
+The service adds `connectedPlanning/infobridge.json` and other Plan-level parts after a
 Planning sheet is saved; that is expected. Report the Plan `displayName` + `id` and
 the sheet names with their types. Do not claim a `sheet.json`, comment settings or
 any visual content exists.
@@ -277,7 +246,7 @@ any visual content exists.
 - **Change only sheet entries.** Add empty sheets, change one `displayName`, or
   remove one entry with its folder; nothing else.
 - **Send back every returned part unchanged** except the entry or sheet folder being changed.
-- **Use the exact entry and part shapes above,** with new UUIDs.
+- **Build new sheets with `plan_sheet.py add`;** never hand-write their entries or parts.
 - **Name an unnamed sheet `Intelligence N` or `Planning N`** (lowest unused N), not
   the bare type word.
 - **Use the `x-ms-fabric-skill: plan-cli` header and `--resource`** on every call.
@@ -306,24 +275,24 @@ any visual content exists.
 
 **Prompt:** "Add an Intelligence sheet to the `Budget 2027` Plan in `Finance`."
 
-**Flow:** resolve the Plan; Get Definition once; append one `REPORTING` entry named
-`Intelligence 1`; send every returned part with the new entry in `definition.json`;
-poll the update; read back and confirm the sheet and that nothing else changed.
+**Flow:** resolve the Plan; Get Definition once; `plan_sheet.py add` with
+`{"sheets": [{"type": "intelligence"}]}` (it names the sheet `Intelligence 1`);
+send its body once; read back and confirm the sheet and that nothing else changed.
 
 ### Example 2 -- Add a Planning sheet
 
 **Prompt:** "Create a Planning sheet called `Forecast` in `Budget 2027`."
 
-**Flow:** as above, with a `PLANNING` entry that registers a Planning visual, plus
-the visual's `properties.json` and `writeback.json`; read back and confirm the entry,
+**Flow:** as above, with `{"sheets": [{"type": "planning", "name": "Forecast"}]}`;
+the body registers a Planning visual and adds its two parts; read back and confirm the entry,
 the registered visual and both parts.
 
 ### Example 3 -- Both types on a Plan with no model
 
 **Prompt:** "Give `Budget 2027` an Intelligence sheet and a Planning sheet."
 
-**Flow:** one update with both entries, named `Intelligence 1` and `Planning 1`
-(the user gave types, not names), and the Planning parts. The Plan has no
+**Flow:** one `plan_sheet.py add` with both types and no names (they become
+`Intelligence 1` and `Planning 1`), then one update. The Plan has no
 `semanticModelReference`: add the sheets anyway, then say they have no data source
 until a model is connected.
 

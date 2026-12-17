@@ -10,6 +10,12 @@ them from an Update Definition (observed November 2026).
     plan_planning.py add-grid --definition getdef.json --fields fields.json --spec grid.json --out body.json
     plan_planning.py add-column --definition body.json --spec columns.json --out body2.json
     plan_planning.py format --definition body2.json --spec format.json [--fields fields.json] --out body3.json
+    plan_planning.py pivot set --definition body.json --spec views.json --out body2.json
+    plan_planning.py pivot select --definition getdef.json --sheet "Sales Plan" --view Region --out body.json
+    plan_planning.py pivot read --definition getdef.json [--sheet "Sales Plan"]
+    plan_planning.py repair-formulas --definition getdef.json [--sheet "Sales Plan"] [--out body.json]
+    plan_planning.py edit-forecast --definition getdef.json --spec forecast.json --out body.json
+    plan_planning.py review-forecast --definition getdef.json [--sheet "Sales Plan"] [--out body.json]
     plan_planning.py check --definition body.json   (also checks embedded grids, navigators and trees)
     plan_planning.py hash "Sales[Amount]" [--sum]
 
@@ -20,9 +26,18 @@ Definition returned plus the grid's parts. Send it with `plan_chart.py update`.
 already has fields (see plan_grid_columns.py, plan_grid_advanced.py and plan_grid_sources.py; an
 input can be editable only where a formula holds, or anchored to parent rows; a From Sheets
 column shows a column of another grid with the same rows and columns); pass add-grid's body as `--definition`
-to do both in one update. `format` sets the grid's totals, appends conditional formatting rules, and sets
-column expansion, measure filter cards, the leaf key and a storage Context (both need
-`--fields`), header height and hierarchy icons (see plan_grid_format.py); it also takes add-grid's or add-column's body.
+to do both in one update. `format` reorders, renames, hides or shows the grid's columns and shows Number
+columns as percent (`columns`, see plan_grid_presentation.py), sets the grid's totals, appends conditional formatting rules, and sets
+column expansion, measure filter cards, the leaf key or row ID keys (`keys`) and a storage Context (all need
+`--fields`), header height and hierarchy icons (see plan_grid_format.py), and each column's total method, measures
+in rows and measure groups (see plan_grid_views.py); it also takes add-grid's or add-column's body.
+`pivot` adds, changes, hides or removes a grid's saved views, chooses the view it opens on, or lists them
+(see plan_grid_views.py). `add-column` also registers row attributes its formulas read as `[attr:Name]`
+(`attributes`, needs `--fields`; plan_grid_attributes.py). `repair-formulas` lists (dry run) or writes
+`=` -> `==` fixes of saved formulas and missing attribute views; `edit-forecast` moves a saved
+Forecast's closed day and horizon; `review-forecast` reports every Forecast column (actuals, dates, horizon,
+distribute, open default, links) and, with --out, re-points renamed From Sheets links (plan_grid_forecast.py).
+add-grid's `"columns": "calendar"` takes Year > Quarter > Month from the model's calendar table.
 `check` validates every Planning visual offline and sends nothing, including default
 formatting and field names that a rename left disagreeing (see plan_grid_integrity.py).
 Standard library only.
@@ -46,13 +61,20 @@ import plan_chart  # noqa: E402  (definition parts, field lookup, errors)
 import plan_embed  # noqa: E402  (grids embedded on Intelligence sheets)
 import plan_navtree  # noqa: E402  (Page Navigators and decomposition trees on Intelligence sheets)
 import plan_grid_advanced  # noqa: E402  (forecast columns, anchors, storage Context)
+import plan_grid_attributes  # noqa: E402  (row attributes read by formulas, and their saved views)
+import plan_grid_cf  # noqa: E402  (repair, change, reorder and delete conditional formatting rules)
 import plan_grid_columns  # noqa: E402  (input and formula columns)
+import plan_grid_display  # noqa: E402  (scaling, header text and height, typography, sizing)
+import plan_grid_forecast  # noqa: E402  (calendar Columns for a Forecast grid; Forecast review and repair)
 import plan_grid_format  # noqa: E402  (totals and conditional formatting)
 import plan_grid_integrity  # noqa: E402  (default formatting and field-name checks)
 import plan_grid_params  # noqa: E402  (page parameters of a Planning sheet)
+import plan_grid_presentation  # noqa: E402  (column order, names, hiding and percent display)
 import plan_grid_repair  # noqa: E402  (repair of missing style defaults and stale field names)
 import plan_grid_rules  # noqa: E402  (data input rules: distribute, lock, min/max)
 import plan_grid_sources  # noqa: E402  (From Sheets columns: another grid's column)
+import plan_grid_views  # noqa: E402  (saved views, measures in rows, measure groups, total methods)
+import plan_planning_parts  # noqa: E402  (inserted rows and row templates)
 from plan_chart import ChartSpecError  # noqa: E402
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets" / "planning"
@@ -234,6 +256,9 @@ def field_hash(field_id: str, aggregation: str | None = None) -> str:
 
 
 plan_grid_sources.field_hash = field_hash  # a From Sheets column's id is the summed source column id's hash
+plan_grid_views.xxh3_64 = xxh3_64  # the All view's id is XXH3-64 of 'default_pivot'
+plan_grid_attributes.xxh3_64 = xxh3_64  # an attribute's formula token and view row id hash its registration id
+plan_grid_attributes.plan_grid_views = plan_grid_views
 
 
 # ---------------------------------------------------------------- assets
@@ -295,7 +320,8 @@ def resolve_grid(spec: Any, catalog: dict) -> dict:
                 raise ChartSpecError(f"{where}: '{kind}' must be a non-empty string")
             if bucket != "values" and has_measure:
                 raise ChartSpecError(f"{where}: {table}[{name}] is a measure; a measure goes in 'values', "
-                                     "never in rows or columns")
+                                     "never in rows or columns. To show the values down the rows, put them in "
+                                     "'values' and then run format with \"measuresIn\": \"rows\"")
             agg = field.get("aggregation")
             if bucket != "values" and agg:
                 raise ChartSpecError(f"{where}: rows and columns take a column without 'aggregation'")
@@ -464,6 +490,7 @@ def add_grid(envelope: dict, spec: Any, catalog: dict, assets: dict | None = Non
     by_path = {p["path"]: p for p in parts}
     definition = plan_chart._decode(by_path["definition.json"])
     plan_chart.model_reference(envelope)  # refuses a Plan with no model
+    spec, calendar = plan_grid_forecast.expand_calendar(spec, catalog)  # "columns": "calendar"
     grid = resolve_grid(plan_chart.fill_local_tables(spec, envelope, catalog), catalog)
     if grid["sheet"] is not None:
         if not isinstance(grid["sheet"], str) or not grid["sheet"]:
@@ -507,6 +534,8 @@ def add_grid(envelope: dict, spec: Any, catalog: dict, assets: dict | None = Non
               "rows": [a["id"] for a in assignments if a["bucketId"] == "rows"],
               "columns": [a["id"] for a in assignments if a["bucketId"] == "columns"],
               "values": [a["name"] for a in assignments if a["bucketId"] == "ameasure"]}
+    if calendar:
+        report["calendar"] = calendar
     if grid["notes"]:
         report["notes"] = grid["notes"]
     if existing:
@@ -535,10 +564,18 @@ def _planning_grid(definition: dict, by_path: dict, sheet_ref: Any) -> tuple[dic
     return sheet, visuals[0]["visualId"], base
 
 
-def add_columns(envelope: dict, spec: Any, new_id=plan_grid_columns.new_column_id) -> tuple[dict, dict]:
-    """Return (Update Definition body, report) with input/formula columns appended to one grid."""
-    if not isinstance(spec, dict) or set(spec) - {"sheet", "columns"}:
-        raise ChartSpecError("the column spec must be {\"sheet\": ..., \"columns\": [...]}")
+def add_columns(envelope: dict, spec: Any, new_id=plan_grid_columns.new_column_id, catalog: dict | None = None,
+                new_registration_id=plan_grid_attributes.new_registration_id,
+                new_view_id=plan_grid_views.new_view_id) -> tuple[dict, dict]:
+    """Return (Update Definition body, report) with input/formula columns appended to one grid.
+
+    The spec's optional `attributes` registers row attributes (needs `catalog`) that formulas read as
+    `[attr:Name]`; each one a new formula reads also gets a saved view (plan_grid_attributes). With
+    `attributes`, `columns` may be empty or left out: the request only registers the attributes."""
+    if not isinstance(spec, dict) or set(spec) - {"sheet", "columns", "attributes"}:
+        raise ChartSpecError("the column spec must be {\"sheet\": ..., \"columns\": [...]} (plus optional "
+                             "\"attributes\")")
+    attributes_only = "attributes" in spec and spec.get("columns") in (None, [])
     parts = [dict(p) for p in plan_chart._parts(envelope)]
     by_path = {p["path"]: p for p in parts}
     definition = plan_chart._decode(by_path["definition.json"])
@@ -551,8 +588,20 @@ def add_columns(envelope: dict, spec: Any, new_id=plan_grid_columns.new_column_i
 
     def sources(request: dict, dest_props: dict, where: str) -> dict:
         return plan_grid_sources.resolve_source(grids, visual_id, dest_props, request, where)
-    props, data_input, added = plan_grid_columns.add_columns(props, data_input, spec.get("columns"), visual_id,
-                                                             new_id=new_id, sources=sources)
+    registered = None
+    if "attributes" in spec:
+        props = copy.deepcopy(props)
+        registered = plan_grid_attributes.register(props, spec["attributes"], catalog, new_registration_id)
+    before_ids = {str(c.get("measureGuid")) for c in data_input.get("columns", [])}
+    if attributes_only:
+        added: list[dict] = []
+    else:
+        props, data_input, added = plan_grid_columns.add_columns(
+            props, data_input, spec.get("columns"), visual_id, new_id=new_id, sources=sources,
+            attributes=plan_grid_attributes.formula_attributes(props))
+    new_records = [c for c in data_input.get("columns", []) if str(c.get("measureGuid")) not in before_ids]
+    used = plan_grid_attributes.used_registrations(props, plan_grid_columns.formula_texts(new_records))
+    views = plan_grid_attributes.ensure_views(props["properties"]["visualState"], used, new_view_id)
     by_path[base + "properties.json"] = plan_chart._encode(base + "properties.json", props)
     by_path[base + "dataInput.json"] = plan_chart._encode(base + "dataInput.json", data_input)
     body = plan_chart.with_source({"definition": {"parts": list(by_path.values())}}, envelope)
@@ -562,14 +611,19 @@ def add_columns(envelope: dict, spec: Any, new_id=plan_grid_columns.new_column_i
     report = {"sheet": sheet.get("displayName"), "sheetId": sheet["recordGuid"], "visualId": visual_id,
               "added": added,
               "columns": [c["label"] for c in plan_grid_columns.grid_columns(props, data_input)]}
+    if registered is not None:
+        report["attributes"] = registered
+    if views:
+        report["attributeViews"] = views
     if existing:
         report["existingProblems"] = existing
     return body, report
 
 
-FORMAT_OPTIONS = ("totals", "rules", "columnStyles", "inputRules", "parameters", "expandColumns", "measureCards", "leafKey", "context", "header",
-                  "icons")
-FORMAT_KEYS = {"sheet", *FORMAT_OPTIONS}
+FORMAT_OPTIONS = ("columns", "totals", "aggregation", "measuresIn", "measureGroups", "rules", "columnStyles", "inputRules",
+                  "parameters", "expandColumns", "measureCards", "leafKey", "keys", "context", "header", "icons",
+                  "scaling", "headerText", "typography", "sizing", "ruleRepair", "ruleEdits")
+FORMAT_KEYS = {"sheet", "skip", *FORMAT_OPTIONS}  # 'skip' goes with 'keys' only
 
 
 def format_grid(envelope: dict, spec: Any, template: dict | None = None,
@@ -579,6 +633,9 @@ def format_grid(envelope: dict, spec: Any, template: dict | None = None,
         unknown = sorted(set(spec) - FORMAT_KEYS) if isinstance(spec, dict) else []
         raise ChartSpecError(f"unknown format spec keys {unknown}; the spec is {{\"sheet\": ...}} plus any of "
                              f"{list(FORMAT_OPTIONS)}")
+    if "skip" in spec and "keys" not in spec:
+        raise ChartSpecError("'skip' goes with 'keys' (the row fields left out of the key); for one leaf key use "
+                             "'leafKey' with 'ancestors'")
     if not set(spec) & set(FORMAT_OPTIONS):
         raise ChartSpecError(f"give at least one of {list(FORMAT_OPTIONS)}")
     parts = [dict(p) for p in plan_chart._parts(envelope)]
@@ -592,9 +649,26 @@ def format_grid(envelope: dict, spec: Any, template: dict | None = None,
     state = props.setdefault("properties", {}).setdefault("visualState", {})
     report: dict[str, Any] = {"sheet": sheet.get("displayName"), "sheetId": sheet["recordGuid"],
                               "visualId": visual_id}
+    input_before = copy.deepcopy(data_input)
+    if "columns" in spec:  # first, so the other options in this request use the new headers
+        if "measureGroups" in spec:
+            raise ChartSpecError("give 'columns' or 'measureGroups', not both; measure groups set the column order "
+                                 "themselves")
+        report["columns"] = plan_grid_presentation.set_columns(props, data_input, spec["columns"],
+                                                               _bound_elsewhere(definition, by_path, visual_id))
     if "totals" in spec:
         report["totals"] = plan_grid_format.apply_totals(state, spec["totals"])
         report["totals_config"] = state["totals_config"]
+    if "aggregation" in spec:
+        report["aggregation"] = plan_grid_views.set_aggregation(state, props, data_input, spec["aggregation"])
+    if "measureGroups" in spec:
+        if spec.get("measuresIn", "rows") != "rows":
+            raise ChartSpecError("measure groups show only with measures in rows; drop 'measuresIn' or set it to "
+                                 "'rows'")
+        report["measureGroups"] = plan_grid_views.set_measure_groups(state, props, data_input, spec["measureGroups"])
+    elif "measuresIn" in spec:
+        report["measuresIn"] = plan_grid_views.set_measure_layout(state, spec["measuresIn"])
+    report.update(plan_grid_cf.apply(props, data_input, spec))  # ruleRepair, ruleEdits; before new 'rules'
     if "rules" in spec:
         report["rules"] = plan_grid_format.append_rules(props, data_input, spec["rules"], template, new_id)
     if "columnStyles" in spec:
@@ -612,15 +686,35 @@ def format_grid(envelope: dict, spec: Any, template: dict | None = None,
         report["expandColumns"] = plan_grid_format.expand_columns(state, spec["expandColumns"])
     if "icons" in spec:
         report["icons"] = plan_grid_format.set_icons(state, spec["icons"])
+    if "headerText" in spec:
+        if "header" in spec:
+            raise ChartSpecError("'headerText' fits the header height itself; drop 'header'")
+        report["headerText"] = plan_grid_display.header_text(props, data_input, spec["headerText"])
     if "header" in spec:
-        report["header"] = plan_grid_format.set_header(state, spec["header"])
-    if "measureCards" in spec:
+        report["header"] = (plan_grid_display.fit_header(props, spec["header"])
+                            if isinstance(spec["header"], dict) and "fit" in spec["header"]
+                            else plan_grid_format.set_header(state, spec["header"]))
+    if spec.get("measureCards") == "reset":
+        report["measureCards"] = plan_grid_display.reset_measure_cards(props)
+    elif "measureCards" in spec:
         report["measureCards"] = plan_grid_format.add_measure_cards(props, spec["measureCards"])
+    if "scaling" in spec:
+        report["scaling"] = plan_grid_display.set_scaling(props, data_input, spec["scaling"])
+    if "typography" in spec:
+        report["typography"] = plan_grid_display.set_typography(props, spec["typography"])
+    if "sizing" in spec:
+        report["sizing"] = plan_grid_display.set_sizing(props, data_input, spec["sizing"])
+    if "leafKey" in spec and "keys" in spec:
+        raise ChartSpecError("give 'leafKey' or 'keys', not both; 'keys' with 'skip' covers a leaf key too")
     if "leafKey" in spec:
         report["leafKey"] = plan_grid_format.set_leaf_key(props, spec["leafKey"], catalog)
+    if "keys" in spec:
+        report["keys"] = plan_grid_format.set_keys(props, spec["keys"], spec.get("skip"), catalog)
     if "context" in spec:
         report["context"] = plan_grid_advanced.add_context(props, data_input, spec["context"], catalog)
     by_path[base + "properties.json"] = plan_chart._encode(base + "properties.json", props)
+    if data_input != input_before:  # a column rename also renames input, formula and Forecast records
+        by_path[base + "dataInput.json"] = plan_chart._encode(base + "dataInput.json", data_input)
     body = plan_chart.with_source({"definition": {"parts": list(by_path.values())}}, envelope)
     problems, existing = new_problems(envelope, body)
     if problems:
@@ -630,17 +724,89 @@ def format_grid(envelope: dict, spec: Any, template: dict | None = None,
     return body, report
 
 
+def _bound_elsewhere(definition: dict, by_path: dict, visual_id: str) -> dict[str, str]:
+    """{column id: sheet name} for this grid's columns that another grid shows as From Sheets columns."""
+    out = {}
+    for grid in planning_grids(definition, by_path):
+        for a in (grid["props"].get("properties") or {}).get("pivotAssignments") or []:
+            if a.get("sourceType") == "Visual" and str(a.get("visualId")).lower() == str(visual_id).lower():
+                out[str(a.get("sourceId"))] = str(grid["sheet"].get("displayName"))
+    return out
+
+
+# ---------------------------------------------------------------- saved views (pivot)
+
+def _grid_parts(envelope: dict, sheet_ref: Any) -> tuple[dict, dict, str, str, dict, dict | None]:
+    parts = [dict(p) for p in plan_chart._parts(envelope)]
+    by_path = {p["path"]: p for p in parts}
+    definition = plan_chart._decode(by_path["definition.json"])
+    sheet, visual_id, base = _planning_grid(definition, by_path, sheet_ref)
+    props = plan_chart._decode(by_path[base + "properties.json"])
+    if not props.get("properties", {}).get("pivotAssignments"):
+        raise ChartSpecError(f"sheet {sheet_ref!r}: the grid has no fields yet; fill it with add-grid first")
+    return by_path, sheet, visual_id, base, props, plan_chart._decode(by_path[base + "dataInput.json"])
+
+
+def _views_body(envelope: dict, by_path: dict, base: str, props: dict, report: dict) -> tuple[dict, dict]:
+    by_path[base + "properties.json"] = plan_chart._encode(base + "properties.json", props)
+    body = plan_chart.with_source({"definition": {"parts": list(by_path.values())}}, envelope)
+    problems, existing = new_problems(envelope, body)
+    if problems:
+        raise ChartSpecError("built views failed their own check: " + "; ".join(problems))
+    if existing:
+        report["existingProblems"] = existing
+    return body, report
+
+
+def set_pivots(envelope: dict, spec: Any, new_id=plan_grid_views.new_view_id) -> tuple[dict, dict]:
+    """Return (Update Definition body, report) with saved views added, changed, hidden or removed on one grid."""
+    if not isinstance(spec, dict):
+        raise ChartSpecError("the view spec must be {\"sheet\": ..., \"views\": [...], \"active\": ...}")
+    by_path, sheet, visual_id, base, props, data_input = _grid_parts(envelope, spec.get("sheet"))
+    state = props.setdefault("properties", {}).setdefault("visualState", {})
+    report = {"sheet": sheet.get("displayName"), "sheetId": sheet["recordGuid"], "visualId": visual_id,
+              **plan_grid_views.set_views(state, props, data_input, spec, new_id)}
+    return _views_body(envelope, by_path, base, props, report)
+
+
+def select_pivot(envelope: dict, sheet_ref: Any, view: Any) -> tuple[dict, dict]:
+    """Return (Update Definition body, report) with the grid opening on the named saved view."""
+    by_path, sheet, visual_id, base, props, _ = _grid_parts(envelope, sheet_ref)
+    state = props.setdefault("properties", {}).setdefault("visualState", {})
+    report = {"sheet": sheet.get("displayName"), "sheetId": sheet["recordGuid"], "visualId": visual_id,
+              "active": plan_grid_views.select_view(state, view)}
+    report["views"] = plan_grid_views.describe_views(state)
+    return _views_body(envelope, by_path, base, props, report)
+
+
+def read_pivots(envelope: dict, sheet_ref: str | None = None) -> list[dict]:
+    """Every Planning grid's saved views, measure layout and measure groups, in words (offline)."""
+    by_path = {p["path"]: p for p in plan_chart._parts(envelope)}
+    definition = plan_chart._decode(by_path["definition.json"])
+    out = []
+    for grid in planning_grids(definition, by_path):
+        if sheet_ref is not None and sheet_ref not in (grid["sheet"].get("displayName"), grid["sheet"].get("recordGuid")):
+            continue
+        state = grid["props"].get("properties", {}).get("visualState") or {}
+        layout = state.get("layout") if isinstance(state.get("layout"), dict) else {}
+        out.append({"sheet": grid["sheet"].get("displayName"), "views": plan_grid_views.describe_views(state),
+                    "measuresIn": "rows" if layout.get("measure_layout") == "Rows" else
+                    ("columns" if layout.get("measure_layout") == "Column" else "default"),
+                    "measureGroups": plan_grid_views.describe_tree(state)})
+    if sheet_ref is not None and not out:
+        raise ChartSpecError(f"sheet {sheet_ref!r} has no Planning grid")
+    return out
+
+
 # ---------------------------------------------------------------- check
 
-def check_grid(props: dict, data_input: dict | None, writeback: dict | None, where: str) -> list[str]:
+def check_grid(props: dict, data_input: dict | None, where: str) -> list[str]:
     problems: list[str] = []
     p = props.get("properties", {})
     assignments = p.get("pivotAssignments", [])
     state = p.get("visualState", {})
     if p.get("visualType") != PLANNING_VISUAL_TYPE:
         problems.append(f"{where}: visualType is {p.get('visualType')!r}, expected {PLANNING_VISUAL_TYPE}")
-    if writeback and writeback.get("destinations"):
-        problems.append(f"{where}: writeback has destinations; this skill never sets writeback")
     if not assignments:
         if data_input and data_input.get("columns"):
             problems.append(f"{where}: dataInput.json has columns but the grid has no fields")
@@ -653,7 +819,8 @@ def check_grid(props: dict, data_input: dict | None, writeback: dict | None, whe
         if bucket not in BUCKET_IDS.values():
             continue  # other buckets (e.g. editor-only ones) are left to the service
         if bucket in ("rows", "columns") and a.get("columnType") == "Measure":
-            problems.append(f"{where}: measure {a.get('id')!r} is in {bucket}; measures belong in Values")
+            problems.append(f"{where}: measure {a.get('id')!r} is in {bucket}; measures belong in Values "
+                            "(measures shown down the rows are set by layout.measure_layout, not by an assignment)")
         if bucket == "ameasure":
             agg = a.get("aggregationType")
             if a.get("columnType") == "Measure" and agg:
@@ -673,14 +840,20 @@ def check_grid(props: dict, data_input: dict | None, writeback: dict | None, whe
         problems.append(f"{where}: manage_measures ids {managed} do not match the Values {value_ids} "
                         f"plus the input/formula columns {added}")
     problems += plan_grid_columns.check_columns(state, data_input, where)
+    problems += plan_grid_presentation.column_problems(state, where)
     problems += plan_grid_format.totals_problems(state, where)
     problems += plan_grid_format.rule_problems(state, where)
+    problems += plan_grid_cf.cf_problems(state, where)
     problems += plan_grid_rules.input_rule_problems(state, where)
     problems += plan_grid_format.presentation_problems(props, where)
+    problems += plan_grid_display.header_problems(state, where)
     problems += plan_grid_integrity.integrity_problems(props, where)
     problems += plan_grid_advanced.forecast_problems(state, (data_input or {}).get("columns", []), where)
     problems += plan_grid_advanced.anchor_problems(state, where)
     problems += plan_grid_advanced.context_problems(props, data_input, where)
+    problems += plan_grid_views.view_problems(state, where)
+    problems += plan_grid_attributes.attribute_problems(
+        props, plan_grid_columns.formula_texts((data_input or {}).get("columns", [])), where)
     if values:
         if data_input is None:
             problems.append(f"{where}: the grid has Values but no dataInput.json")
@@ -809,7 +982,8 @@ def check_definition(envelope: dict) -> list[str]:
                 problems.append(f"{where}: no properties.json part")
                 continue
             get = lambda name: plan_chart._decode(by_path[base + name]) if base + name in by_path else None  # noqa: E731
-            problems += check_grid(get("properties.json"), get("dataInput.json"), get("writeback.json"), where)
+            problems += check_grid(get("properties.json"), get("dataInput.json"), where)
+            problems += plan_planning_parts.part_problems(get, visual["visualId"], where)
             sheet_path = f"sheets/{sheet['recordGuid']}/sheet.json"
             sheet_json = plan_chart._decode(by_path[sheet_path]) if sheet_path in by_path else None
             state = (get("properties.json") or {}).get("properties", {}).get("visualState", {})
@@ -848,6 +1022,108 @@ def repair_definition(envelope: dict, sheet_ref: str | None = None) -> tuple[dic
     return body, report
 
 
+def repair_formulas(envelope: dict, sheet_ref: str | None = None,
+                    new_view_id=plan_grid_views.new_view_id) -> tuple[dict | None, dict]:
+    """(Update Definition body or None when nothing changes, report) fixing the formulas of existing columns:
+    every comparing `=` becomes `==` (declarations `var x = ...`, other operators, quoted text, labels and
+    comments are kept), and every row attribute a formula reads gets the saved view it needs. Only the
+    changed grids' dataInput.json and properties.json are rewritten; every other part is sent as returned."""
+    parts = [dict(p) for p in plan_chart._parts(envelope)]
+    by_path = {p["path"]: p for p in parts}
+    definition = plan_chart._decode(by_path["definition.json"])
+    grids = planning_grids(definition, by_path)
+    if sheet_ref is not None:
+        grids = [g for g in grids if sheet_ref in (g["sheet"].get("displayName"), g["sheet"].get("recordGuid"))]
+        if not grids:
+            raise ChartSpecError(f"sheet {sheet_ref!r} has no Planning grid")
+    changes: list[dict] = []
+    for grid in grids:
+        base = f"sheets/{grid['sheet']['recordGuid']}/visuals/{grid['visualId']}/"
+        sheet = grid["sheet"].get("displayName")
+        records = (grid["dataInput"] or {}).get("columns", [])
+        fixed = plan_grid_columns.repair_records(records)
+        if fixed:
+            by_path[base + "dataInput.json"] = plan_chart._encode(base + "dataInput.json", grid["dataInput"])
+            changes += [{"sheet": sheet, **c} for c in fixed]
+        props = grid["props"]
+        state = props.get("properties", {}).get("visualState")
+        used = plan_grid_attributes.used_registrations(props, plan_grid_columns.formula_texts(records))
+        rows = {str(a.get("id")).lower() for a in props.get("properties", {}).get("pivotAssignments") or []
+                if a.get("bucketId") == "rows"}
+        used = [r for r in used if r["owner"].lower() in rows]
+        if isinstance(state, dict) and used:
+            added = plan_grid_attributes.ensure_views(state, used, new_view_id)
+            if added:
+                by_path[base + "properties.json"] = plan_chart._encode(base + "properties.json", props)
+                changes += [{"sheet": sheet, "what": "attribute view", "view": name} for name in added]
+    report: dict[str, Any] = {"changes": changes}
+    if not changes:
+        return None, report
+    body = plan_chart.with_source({"definition": {"parts": list(by_path.values())}}, envelope)
+    problems, existing = new_problems(envelope, body)
+    if problems:
+        raise ChartSpecError("repaired formulas failed their own check: " + "; ".join(problems))
+    report["check"] = check_definition(body)
+    return body, report
+
+
+def edit_forecast(envelope: dict, spec: Any) -> tuple[dict, dict]:
+    """Return (Update Definition body, report) with one Forecast's closed day and/or horizon moved."""
+    if not isinstance(spec, dict):
+        raise ChartSpecError("the spec must be {\"sheet\", \"forecast\", \"closedThrough\", \"horizon\"}")
+    by_path, sheet, visual_id, base, props, data_input = _grid_parts(envelope, spec.get("sheet"))
+    state = props.setdefault("properties", {}).setdefault("visualState", {})
+    change = plan_grid_advanced.edit_forecast(state, data_input, spec)
+    by_path[base + "dataInput.json"] = plan_chart._encode(base + "dataInput.json", data_input)
+    by_path[base + "properties.json"] = plan_chart._encode(base + "properties.json", props)
+    body = plan_chart.with_source({"definition": {"parts": list(by_path.values())}}, envelope)
+    problems, existing = new_problems(envelope, body)
+    if problems:
+        raise ChartSpecError("the moved Forecast failed its own check: " + "; ".join(problems))
+    report = {"sheet": sheet.get("displayName"), "sheetId": sheet["recordGuid"], "visualId": visual_id, **change}
+    if existing:
+        report["existingProblems"] = existing
+    return body, report
+
+
+def review_forecasts(envelope: dict, sheet_ref: str | None = None) -> tuple[dict | None, dict]:
+    """(Update Definition body or None, report) reviewing every Forecast column; the body holds only the safe
+    repair (From Sheets link names re-pointed by id after a rename), and only the reading grids change."""
+    parts = [dict(p) for p in plan_chart._parts(envelope)]
+    by_path = {p["path"]: p for p in parts}
+    definition = plan_chart._decode(by_path["definition.json"])
+    grids = [g for g in planning_grids(definition, by_path)
+             if (g["props"].get("properties") or {}).get("pivotAssignments")]
+    targets = grids
+    if sheet_ref is not None:
+        targets = [g for g in grids if sheet_ref in (g["sheet"].get("displayName"), g["sheet"].get("recordGuid"))]
+        if not targets:
+            raise ChartSpecError(f"sheet {sheet_ref!r} has no Planning grid with fields")
+    forecasts, repairs = [], []
+    for grid in targets:
+        found, fixed = plan_grid_forecast.review_grid(grid, grids)
+        forecasts += found
+        repairs += fixed
+    for other in {id(r["other"]): r["other"] for r in repairs}.values():
+        path = f"sheets/{other['sheet']['recordGuid']}/visuals/{other['visualId']}/properties.json"
+        by_path[path] = plan_chart._encode(path, other["props"])
+    repairs = [{k: v for k, v in r.items() if k != "other"} for r in repairs]
+    problems = sum(len(f["problems"]) for f in forecasts)
+    report = {"forecasts": forecasts, "repairs": repairs, "problemCount": problems,
+              "warningCount": sum(len(f["warnings"]) for f in forecasts)}
+    if not forecasts:
+        report["note"] = "no Forecast column on " + (repr(sheet_ref) if sheet_ref else "any Planning grid")
+    if not repairs:
+        return None, report
+    body = plan_chart.with_source({"definition": {"parts": list(by_path.values())}}, envelope)
+    new, _ = new_problems(envelope, body)
+    if new:
+        raise ChartSpecError("the repaired links failed their own check: " + "; ".join(new))
+    report["status"] = ("built from the From Sheets shape add-column writes (names follow the source by id); "
+                        "not yet saved through the API")
+    return body, report
+
+
 # ---------------------------------------------------------------- CLI
 
 def cmd_add_grid(args: argparse.Namespace) -> int:
@@ -866,7 +1142,8 @@ def cmd_add_grid(args: argparse.Namespace) -> int:
 def cmd_add_column(args: argparse.Namespace) -> int:
     envelope = json.loads(Path(args.definition).read_text(encoding="utf-8"))
     spec = json.loads(Path(args.spec).read_text(encoding="utf-8"))
-    body, report = add_columns(envelope, spec)
+    catalog = json.loads(Path(args.fields).read_text(encoding="utf-8")) if args.fields else None
+    body, report = add_columns(envelope, spec, catalog=catalog)
     Path(args.out).write_text(json.dumps(body), encoding="utf-8")
     print(json.dumps({"out": args.out, "grid": report}, indent=1))
     return 0
@@ -877,6 +1154,26 @@ def cmd_format(args: argparse.Namespace) -> int:
     spec = json.loads(Path(args.spec).read_text(encoding="utf-8"))
     catalog = json.loads(Path(args.fields).read_text(encoding="utf-8")) if args.fields else None
     body, report = format_grid(envelope, spec, catalog=catalog)
+    Path(args.out).write_text(json.dumps(body), encoding="utf-8")
+    print(json.dumps({"out": args.out, "grid": report}, indent=1))
+    return 0
+
+
+def cmd_pivot(args: argparse.Namespace) -> int:
+    envelope = json.loads(Path(args.definition).read_text(encoding="utf-8"))
+    if args.action == "read":
+        print(json.dumps({"grids": read_pivots(envelope, args.sheet)}, indent=1))
+        return 0
+    if not args.out:
+        raise ChartSpecError(f"pivot {args.action} needs --out")
+    if args.action == "set":
+        if not args.spec:
+            raise ChartSpecError("pivot set needs --spec")
+        body, report = set_pivots(envelope, json.loads(Path(args.spec).read_text(encoding="utf-8")))
+    else:
+        if not args.sheet or args.view is None:
+            raise ChartSpecError("pivot select needs --sheet and --view (a view name, or All)")
+        body, report = select_pivot(envelope, args.sheet, args.view)
     Path(args.out).write_text(json.dumps(body), encoding="utf-8")
     print(json.dumps({"out": args.out, "grid": report}, indent=1))
     return 0
@@ -898,6 +1195,44 @@ def cmd_repair(args: argparse.Namespace) -> int:
         Path(args.out).write_text(json.dumps(body), encoding="utf-8")
     print(json.dumps({"out": args.out if body is not None else None, **report}, indent=1))
     return 0
+
+
+REPAIR_STOP = ("STOP: this was a dry run and nothing was saved. Show these changes to the user and end your "
+               "turn. Run again with --out and send the update only after the user replies yes to this list; the "
+               "original request (for example 'fix them') is not that yes")
+
+
+def cmd_repair_formulas(args: argparse.Namespace) -> int:
+    envelope = json.loads(Path(args.definition).read_text(encoding="utf-8"))
+    body, report = repair_formulas(envelope, args.sheet)
+    if body is not None and args.out:
+        Path(args.out).write_text(json.dumps(body), encoding="utf-8")
+    written = args.out if body is not None and args.out else None
+    result = {"out": written, "dryRun": not args.out, **report}
+    if not args.out and body is not None:
+        result["next"] = REPAIR_STOP
+    print(json.dumps(result, indent=1))
+    return 0
+
+
+def cmd_edit_forecast(args: argparse.Namespace) -> int:
+    envelope = json.loads(Path(args.definition).read_text(encoding="utf-8"))
+    body, report = edit_forecast(envelope, json.loads(Path(args.spec).read_text(encoding="utf-8")))
+    Path(args.out).write_text(json.dumps(body), encoding="utf-8")
+    print(json.dumps({"out": args.out, "grid": report}, indent=1))
+    return 0
+
+
+def cmd_review_forecast(args: argparse.Namespace) -> int:
+    envelope = json.loads(Path(args.definition).read_text(encoding="utf-8"))
+    body, report = review_forecasts(envelope, args.sheet)
+    if body is not None and args.out:
+        Path(args.out).write_text(json.dumps(body), encoding="utf-8")
+    result = {"out": args.out if body is not None and args.out else None, "dryRun": not args.out, **report}
+    if not args.out and body is not None:
+        result["next"] = REPAIR_STOP
+    print(json.dumps(result, indent=1))
+    return 1 if report["problemCount"] else 0
 
 
 def cmd_hash(args: argparse.Namespace) -> int:
@@ -923,17 +1258,31 @@ def main(argv: list[str] | None = None) -> int:
     add.set_defaults(func=cmd_add_grid)
     col = sub.add_parser("add-column", help="append input/formula/forecast/fromSheet columns to a grid that has fields")
     col.add_argument("--definition", required=True, help="Get Definition result, or add-grid's body")
-    col.add_argument("--spec", required=True, help="column request JSON: {sheet, columns: [...]}")
+    col.add_argument("--spec", required=True, help="column request JSON: {sheet, columns: [...], attributes}")
+    col.add_argument("--fields", help="output of plan_chart.py fields; required for attributes")
     col.add_argument("--out", required=True, help="where to write the Update Definition body")
     col.set_defaults(func=cmd_add_column)
-    fmt = sub.add_parser("format", help="set a grid's totals, rules, input rules, page parameters, expansion, "
-                         "cards, leaf key, Context, header, icons")
+    fmt = sub.add_parser("format", help="set a grid's column order, names, hiding and percent, totals, total methods, measures in rows, measure groups, rules, "
+                         "input rules, page parameters, expansion, cards, leaf key, row keys, Context, header, icons, scaling, "
+                         "header text, typography, sizing")
     fmt.add_argument("--definition", required=True, help="Get Definition result, or add-grid's/add-column's body")
-    fmt.add_argument("--spec", required=True, help="format request JSON: {sheet, totals, rules, columnStyles, inputRules, parameters, "
-                     "expandColumns, measureCards, leafKey, context, header, icons}")
-    fmt.add_argument("--fields", help="output of plan_chart.py fields; required for leafKey and context")
+    fmt.add_argument("--spec", required=True, help="format request JSON: {sheet, columns, totals, aggregation, measuresIn, "
+                     "measureGroups, ruleRepair, ruleEdits, rules, columnStyles, inputRules, parameters, "
+                     "expandColumns, measureCards, "
+                     "leafKey, keys, skip, context, header, icons, scaling, headerText, typography, sizing}")
+    fmt.add_argument("--fields", help="output of plan_chart.py fields; required for leafKey, keys and context")
     fmt.add_argument("--out", required=True, help="where to write the Update Definition body")
     fmt.set_defaults(func=cmd_format)
+    piv = sub.add_parser("pivot", help="saved views of a grid: set (add, change, hide, remove), select (the view "
+                         "it opens on), read (offline)")
+    piv.add_argument("action", choices=("set", "select", "read"))
+    piv.add_argument("--definition", required=True, help="Get Definition result, or another command's body")
+    piv.add_argument("--spec", help="set: {sheet, views: [{name, rows, columns, measures, hidden}], active, remove, "
+                     "replace}")
+    piv.add_argument("--sheet", help="select: the Planning sheet; read: only this sheet")
+    piv.add_argument("--view", help="select: the view name, or All")
+    piv.add_argument("--out", help="set/select: where to write the Update Definition body")
+    piv.set_defaults(func=cmd_pivot)
     check = sub.add_parser("check", help="check every Planning grid of a definition offline")
     check.add_argument("--definition", required=True, help="Get Definition result or Update Definition body")
     check.set_defaults(func=cmd_check)
@@ -943,6 +1292,24 @@ def main(argv: list[str] | None = None) -> int:
     rep.add_argument("--sheet", help="only this Planning sheet (name or id)")
     rep.add_argument("--out", required=True, help="where to write the Update Definition body")
     rep.set_defaults(func=cmd_repair)
+    rpf = sub.add_parser("repair-formulas", help="existing formulas: '=' that compares becomes '==', and row "
+                         "attributes a formula reads get their saved view; without --out only lists the changes")
+    rpf.add_argument("--definition", required=True, help="Get Definition result")
+    rpf.add_argument("--sheet", help="only this Planning sheet (name or id)")
+    rpf.add_argument("--out", help="where to write the Update Definition body (leave out for a dry run)")
+    rpf.set_defaults(func=cmd_repair_formulas)
+    efc = sub.add_parser("edit-forecast", help="move an existing Forecast's last closed day and/or horizon")
+    efc.add_argument("--definition", required=True, help="Get Definition result, or another command's body")
+    efc.add_argument("--spec", required=True, help="{sheet, forecast, closedThrough, horizon: {start, end}, "
+                     "columnTimeLevels}")
+    efc.add_argument("--out", required=True, help="where to write the Update Definition body")
+    efc.set_defaults(func=cmd_edit_forecast)
+    rvf = sub.add_parser("review-forecast", help="report every Forecast column (actuals, dates, horizon, distribute, "
+                         "open default, links) with fixes; without --out only lists the safe repairs")
+    rvf.add_argument("--definition", required=True, help="Get Definition result")
+    rvf.add_argument("--sheet", help="only this Planning sheet (name or id)")
+    rvf.add_argument("--out", help="where to write the repair body (leave out for a dry run)")
+    rvf.set_defaults(func=cmd_review_forecast)
     val = sub.add_parser("check-values", help="read-only model query: warn when a grid's model value is the "
                          "same on every row or column member (a missing relationship)")
     val.add_argument("--definition", required=True, help="Get Definition result (readback)")

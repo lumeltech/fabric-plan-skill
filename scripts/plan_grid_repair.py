@@ -110,7 +110,8 @@ def repair_grid(props: dict, where: str, defaults: dict | None = None) -> tuple[
                 continue
             names = {a.get("name"), a.get("customName"), a.get("columnName")} - {None}
             if dim["label"] not in names:
-                changes.set(dim, "label", a.get("name") or a.get("columnName"), f"visualState/{key}/{i}")
+                changes.set(dim, "label", a.get("customName") or a.get("name") or a.get("columnName"),
+                            f"visualState/{key}/{i}")
     mapping = state.get("dimension_id_mapping")
     for i, d in enumerate((mapping.get("pivot") or []) if isinstance(mapping, dict) else []):
         if not isinstance(d, dict) or d.get("source_type") != "PowerBI":

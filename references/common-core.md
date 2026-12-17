@@ -2,6 +2,17 @@
 
 This standalone reference supplies the Fabric concepts used by `plan-cli`.
 
+## Contents
+
+- [Fabric hierarchy](#fabric-hierarchy)
+- [Public Fabric endpoints](#public-fabric-endpoints)
+- [Authentication](#authentication)
+- [Resolve workspaces and items](#resolve-workspaces-and-items)
+- [Core Plan API behavior](#core-plan-api-behavior)
+- [Pagination](#pagination)
+- [Long-running operations](#long-running-operations)
+- [Rate limiting and failures](#rate-limiting-and-failures)
+
 ## Fabric hierarchy
 
 | Concept | Meaning |

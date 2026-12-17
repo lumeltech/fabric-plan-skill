@@ -43,7 +43,7 @@
 ## What a chart is
 
 A chart is one visual on an Intelligence sheet. It is stored as two parts under
-`sheets/<sheetId>/visuals/<visualId>/` (`properties.json`, `writeback.json`) and
+`sheets/<sheetId>/visuals/<visualId>/` (`properties.json` and an empty settings part) and
 registered in that sheet's `workloadItemEntityVisuals` in `definition.json` as
 `{"visualType": "ANALYTICS_PLUS", "visualId": ..., "isEmbedded": false}`. A
 `TABLE` is registered as `"TABLE"`, with `visualType: 15` and no `visualState`.
@@ -239,8 +239,8 @@ Run `getdef` again (once, to a new file such as `readback.json`) and confirm, fo
   `chartType` (none for a table) and one `pivotAssignments` entry per requested field;
 - every part that existed before is still present.
 
-The service may add a `cube` key to `definition.json` and `cube/cube.json` or
-`connectedPlanning/infobridge.json` parts; that is expected. An existing visual
+The service may add keys to `definition.json` and Plan-level parts such as
+`connectedPlanning/infobridge.json`; that is expected. An existing visual
 whose `properties.json` holds only `$schema` and `eventTriggers` was added in the
 editor and not yet configured; leave it as it is.
 

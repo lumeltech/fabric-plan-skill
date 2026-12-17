@@ -8,15 +8,19 @@ A PowerTable sheet shows the rows of one SQL table. This script binds an EXISTIN
     plan_powertable.py connections --out connections.json
     plan_powertable.py add --definition getdef.json --tables tables.json --connections connections.json \
         --spec table.json --out body.json
-    plan_powertable.py check --definition body.json
+    plan_powertable.py lookup|repair --definition getdef.json --tables tables.json --spec lookup.json [--out body.json]
+    plan_powertable.py check --definition body.json [--base getdef.json]
 
 `tables` reads the database's item properties and its public definition in the `sqlproj`
 format (Get SQL Database Definition, `?format=sqlproj`; the default format returns only a
 dacpac) and lists every table with its columns and primary key. `connections` lists the
 caller's FabricSql connections with their role (`myRole`); the user picks one, the agent never
 does. `add` writes the Update Definition body: every part Get Definition returned, plus the new
-sheet entry and its parts. `check` validates every PowerTable sheet offline. Send the body
-with `plan_chart.py update`. Standard library only.
+sheet entry and its parts. `lookup` adds database lookups (an ordered `chain` follows keys through
+further tables); `repair` replaces or restores them and refills `source.meta` labels from public GETs (a
+dry run without --out). `check` validates every PowerTable sheet offline; with --base it also fails when
+automations.json, approvals.json or a saved form would not travel unchanged. Send the body with
+`plan_chart.py update`. Standard library only.
 
 Observed, not documented (December 2026): on a probe Plan a POWERTABLE sheet built in this
 shape saved, and the editor showed the table's 83 rows and 7 columns in Reading mode (INT as
@@ -164,6 +168,7 @@ def parse_create_table(sql: str) -> dict:
     primary: list[str] = []
     uniques: list[tuple[str | None, list[str]]] = []
     problems: list[str] = []
+    foreign: list[dict] = []
     for item in _split_top(sql[start + 1:end]):
         constraint = re.match(r"(?:CONSTRAINT\s+(" + IDENT + r")\s+)?"
                               r"(PRIMARY\s+KEY|UNIQUE|FOREIGN\s+KEY|CHECK|INDEX)\b(.*)", item, re.I | re.S)
@@ -175,6 +180,10 @@ def parse_create_table(sql: str) -> dict:
                 primary += _names(keys.group(1))
             elif kind == "UNIQUE" and keys:
                 uniques.append((_unquote(name) if name else None, _names(keys.group(1))))
+            elif kind == "FOREIGN":
+                local = re.match(r"\s*\(([^)]*)\)", rest)
+                if local:
+                    foreign += _references(name, _names(local.group(1)), rest[local.end():], schema)
             continue
         match = re.match(r"(" + IDENT + r")\s+(.*)", item, re.S)
         if not match:
@@ -195,6 +204,9 @@ def parse_create_table(sql: str) -> dict:
         if re.search(r"\bPRIMARY\s+KEY\b", flags, re.I):
             primary.append(name)
             column["nullable"] = False
+        inline_fk = re.search(r"(?:CONSTRAINT\s+(" + IDENT + r")\s+)?(?:FOREIGN\s+KEY\s+)?(?=REFERENCES\b)", flags, re.I)
+        if inline_fk:
+            foreign += _references(inline_fk.group(1), [name], flags[inline_fk.end():], schema)
         inline_unique = re.search(r"(?:CONSTRAINT\s+(" + IDENT + r")\s+)?UNIQUE\b", flags, re.I)
         if inline_unique:
             uniques.append((_unquote(inline_unique.group(1)) if inline_unique.group(1) else None, [name]))
@@ -210,7 +222,18 @@ def parse_create_table(sql: str) -> dict:
                 by_name[key]["compositeUnique" if len(keys) > 1 else "unique"] = True
                 by_name[key]["uniqueConstraint"] = constraint_name
     problems += table_problems(columns, primary)
-    return {"schema": schema, "table": table, "primaryKey": primary, "columns": columns, "problems": problems}
+    return {"schema": schema, "table": table, "primaryKey": primary, "columns": columns, "foreignKeys": foreign,
+            "problems": problems}
+
+
+def _references(name: str | None, columns: list[str], text: str, schema: str) -> list[dict]:
+    """A declared foreign key `REFERENCES [s].[t] ([c])` after its local columns (empty if unreadable)."""
+    match = re.match(r"\s*REFERENCES\s+(" + IDENT + r")(?:\s*\.\s*(" + IDENT + r"))?\s*\(([^)]*)\)", text, re.I)
+    if not match:
+        return []
+    ref_schema, ref_table = (match.group(1), match.group(2)) if match.group(2) else (schema, match.group(1))
+    return [{"name": _unquote(name) if name else None, "columns": columns, "schema": _unquote(ref_schema),
+             "table": _unquote(ref_table), "references": _names(match.group(3))}]
 
 
 def column_kind(column: dict) -> str | None:
@@ -713,13 +736,111 @@ def add_features(envelope: dict, spec: Any) -> tuple[dict, dict]:
     return body, report
 
 
-def add_lookups(envelope: dict, spec: Any, tables: Any) -> tuple[dict, dict]:
-    """Append same-database SQL lookups using catalog-verified keys; never change an existing lookup."""
-    if not isinstance(spec, dict) or set(spec) != {"sheet", "lookups"}:
-        raise ChartSpecError("the lookup spec must be {\"sheet\": ..., \"lookups\": [...]}")
-    requests = spec["lookups"]
-    if not isinstance(requests, list) or not requests:
-        raise ChartSpecError("'lookups' must be a non-empty list")
+LOOKUP_KEYS = {"column", "schema", "table", "key", "label", "chain"}
+HOP_KEYS = {"column", "schema", "table", "key", "label"}
+EDITOR_LOOKUP_KEYS = ("filters", "cascade", "cascading", "filterBy")
+
+
+def _catalog_column(where: str, columns: list[dict], name: Any) -> dict:
+    hits = [c for c in columns if isinstance(name, str) and c["name"].lower() == name.lower()]
+    if len(hits) != 1:
+        raise ChartSpecError(f"{where}: column {name!r} must match one of {[c['name'] for c in columns]}")
+    return hits[0]
+
+
+def _hop(where: str, tables: dict, linking: dict, request: dict, schema: Any, order: int) -> tuple[dict, dict, dict]:
+    """(lookup table, key column, record): `linking` holds the key of the request's table. The service joins
+    `previous.[linkingColumn] = lookup.[id]`, so id is the lookup table's key and linkingColumn the holder."""
+    name = request["table"]
+    remote = [t for t in tables["tables"] if isinstance(schema, str) and isinstance(name, str)
+              and t["schema"].lower() == schema.lower() and t["table"].lower() == name.lower()]
+    if len(remote) != 1:
+        raise ChartSpecError(f"{where}: lookup table {schema}.{name} was not found uniquely in --tables")
+    remote = remote[0]
+    key, label = _catalog_column(where, remote["columns"], request["key"]), \
+        _catalog_column(where, remote["columns"], request["label"])
+    unique = remote.get("primaryKey") == [key["name"]] or (
+        key.get("unique") is True and not key.get("compositeUnique"))
+    if not unique:
+        raise ChartSpecError(f"{where}: lookup key {key['name']!r} needs a single-column primary or unique key")
+    if (linking.get("type"), linking.get("maxLength")) != (key.get("type"), key.get("maxLength")):
+        raise ChartSpecError(f"{where}: lookup key and source column must have matching SQL type and size")
+    if key.get("type") not in INTEGER_BYTES and key.get("type") not in TEXT_TYPES:
+        raise ChartSpecError(f"{where}: only integer/text lookup keys are supported")
+    if column_kind(label) != "text":
+        raise ChartSpecError(f"{where}: lookup label must be a text column")
+    return remote, key, {"id": key["name"], "label": label["name"], "linkingColumn": linking["name"],
+                         "order": order, "schema": remote["schema"], "table": remote["table"]}
+
+
+def _foreign_key(where: str, holder: dict, linking: dict, remote: dict, key: dict) -> str:
+    """'declared' or 'none declared'; refuse a declared foreign key that points somewhere else."""
+    if "foreignKeys" not in holder:
+        return "unknown: run tables again to list declared foreign keys"
+    declared = [fk for fk in holder["foreignKeys"] if [c.lower() for c in fk.get("columns", [])] == [linking["name"].lower()]]
+    if not declared:
+        return "none declared"
+    target = (remote["schema"].lower(), remote["table"].lower(), [key["name"].lower()])
+    if not any((str(fk.get("schema")).lower(), str(fk.get("table")).lower(),
+                [c.lower() for c in fk.get("references", [])]) == target for fk in declared):
+        found = ", ".join(f"{fk.get('schema')}.{fk.get('table')}({', '.join(fk.get('references', []))})" for fk in declared)
+        raise ChartSpecError(f"{where}: {holder['schema']}.{holder['table']}.{linking['name']} has a declared foreign "
+                             f"key to {found}, not {remote['schema']}.{remote['table']}({key['name']}); follow the "
+                             "declared key or ask the user")
+    return "declared"
+
+
+def _lookup_records(where: str, local: dict, field: dict, request: dict, tables: dict, schema: Any) -> tuple[list, dict]:
+    """Every lookupConfig record of one request (its first hop plus an optional ordered chain) and its report."""
+    remote, key, record = _hop(where, tables, field, request, request.get("schema", schema), 0)
+    records = [record]
+    report = {"column": field["name"], "table": f"{remote['schema']}.{remote['table']}",
+              "key": key["name"], "label": record["label"]}
+    if "chain" not in request:
+        return records, report
+    chain = request["chain"]
+    if not isinstance(chain, list) or not chain:
+        raise ChartSpecError(f"{where}: 'chain' must be a non-empty ordered list of hops")
+    visited = {(local["schema"].lower(), local["table"].lower()), (remote["schema"].lower(), remote["table"].lower())}
+    hops, holder = [], remote
+    for hop in chain:
+        if not isinstance(hop, dict) or set(hop) - HOP_KEYS or not {"column", "table", "key", "label"} <= set(hop):
+            raise ChartSpecError(f"{where}: each chain hop needs column (a column of the previous lookup table), "
+                                 "table, key, label and optional schema")
+        schema = hop.get("schema", holder["schema"])
+        if (str(schema).lower(), str(hop["table"]).lower()) in visited:
+            raise ChartSpecError(f"{where}: the chain reaches {schema}.{hop['table']} twice; each hop must "
+                                 "lead to a new table")
+        linking = _catalog_column(where, holder["columns"], hop["column"])
+        nxt, key, record = _hop(where, tables, linking, hop, schema, len(records))
+        visited.add((nxt["schema"].lower(), nxt["table"].lower()))
+        hops.append({"column": linking["name"], "table": f"{nxt['schema']}.{nxt['table']}", "key": key["name"],
+                     "label": record["label"], "foreignKey": _foreign_key(where, holder, linking, nxt, key)})
+        records.append(record)
+        holder = nxt
+    report["chain"] = hops
+    return records, report
+
+
+def _check_lookup_request(request: Any) -> None:
+    if isinstance(request, dict) and any(k in request for k in EDITOR_LOOKUP_KEYS):
+        raise ChartSpecError("lookup filters (choices that depend on another column) are not supported; "
+                             "set them in the editor")
+    if not isinstance(request, dict) or set(request) - LOOKUP_KEYS or not {"column", "table", "key", "label"} <= set(request):
+        raise ChartSpecError("each lookup needs column, table, key, label and optional schema and chain")
+
+
+def _lookup_meta(meta: dict, records: list) -> dict:
+    return {
+        "dbMeta": meta["dbMeta"], "defaultValue": None, "defaultValueType": "NONE",
+        "isPrimaryKey": False, "resetToDefaultOnRowModify": False, "updateValueOnRowModify": False,
+        "fcVisualIdColumnName": None, "fcVisualLabelColumnName": None, "fcVisualName": None,
+        "isFilterBasedOnAnotherValue": False, "options": [], "selectionMethod": "LOAD_FROM_DATABASE",
+        "optionLinking": {"lookupConfig": records},
+    }
+
+
+def _lookup_context(envelope: dict, spec: dict, tables: Any) -> tuple:
     by_path, sheet, base, where = _powertable_parts(envelope, spec["sheet"])
     source = plan_chart._decode(by_path[base + "source.json"]).get("source") or {}
     target = source.get("sqlTargetArtifact") or {}
@@ -730,19 +851,31 @@ def add_lookups(envelope: dict, spec: Any, tables: Any) -> tuple[dict, dict]:
     configs = doc.get("columnConfigs")
     if not isinstance(configs, list) or not all(isinstance(c, dict) for c in configs):
         raise ChartSpecError(f"{where}: columnConfigs must be a list of objects")
+    return by_path, sheet, base, where, source, local, doc, configs
 
-    def column(columns: list[dict], name: Any) -> dict:
-        hits = [c for c in columns if isinstance(name, str) and c["name"].lower() == name.lower()]
-        if len(hits) != 1:
-            raise ChartSpecError(f"{where}: column {name!r} must match one of {[c['name'] for c in columns]}")
-        return hits[0]
 
+def _saved_column(where: str, configs: list, field: dict) -> dict:
+    matches = [c for c in configs if c.get("columnName") == field["name"]]
+    if len(matches) != 1:
+        raise ChartSpecError(f"{where}: saved column {field['name']!r} is missing or duplicated")
+    if field.get("primaryKey") or field.get("identity"):
+        raise ChartSpecError(f"{where}: primary-key and identity columns are not converted to lookups")
+    return matches[0]
+
+
+def add_lookups(envelope: dict, spec: Any, tables: Any) -> tuple[dict, dict]:
+    """Append same-database SQL lookups (optionally chained) using catalog-verified keys; never change an
+    existing lookup."""
+    if not isinstance(spec, dict) or set(spec) != {"sheet", "lookups"}:
+        raise ChartSpecError("the lookup spec must be {\"sheet\": ..., \"lookups\": [...]}")
+    requests = spec["lookups"]
+    if not isinstance(requests, list) or not requests:
+        raise ChartSpecError("'lookups' must be a non-empty list")
+    by_path, sheet, base, where, source, local, doc, configs = _lookup_context(envelope, spec, tables)
     report, taken = [], set()
     for request in requests:
-        if not isinstance(request, dict) or set(request) - {"column", "schema", "table", "key", "label"} \
-                or not {"column", "table", "key", "label"} <= set(request):
-            raise ChartSpecError("each lookup needs column, table, key, label and optional schema")
-        field = column(local["columns"], request["column"])
+        _check_lookup_request(request)
+        field = _catalog_column(where, local["columns"], request["column"])
         if field["name"] in taken:
             raise ChartSpecError(f"lookup column {field['name']!r} was requested twice")
         taken.add(field["name"])
@@ -752,44 +885,193 @@ def add_lookups(envelope: dict, spec: Any, tables: Any) -> tuple[dict, dict]:
         config = matches[0]
         meta = config.get("columnMeta") or {}
         if meta.get("optionLinking") or config.get("columnType") == 2:
-            raise ChartSpecError(f"{where}: {field['name']!r} already has select/lookup settings; they are not replaced")
-        if field.get("primaryKey") or field.get("identity"):
-            raise ChartSpecError(f"{where}: primary-key and identity columns are not converted to lookups")
-        schema, name = request.get("schema", source.get("schemaName")), request["table"]
-        remote = [t for t in tables["tables"] if isinstance(schema, str) and isinstance(name, str)
-                  and t["schema"].lower() == schema.lower() and t["table"].lower() == name.lower()]
-        if len(remote) != 1:
-            raise ChartSpecError(f"{where}: lookup table {schema}.{name} was not found uniquely in --tables")
-        remote = remote[0]
-        key, label = column(remote["columns"], request["key"]), column(remote["columns"], request["label"])
-        unique = remote.get("primaryKey") == [key["name"]] or (
-            key.get("unique") is True and not key.get("compositeUnique"))
-        if not unique:
-            raise ChartSpecError(f"{where}: lookup key {key['name']!r} needs a single-column primary or unique key")
-        if (field.get("type"), field.get("maxLength")) != (key.get("type"), key.get("maxLength")):
-            raise ChartSpecError(f"{where}: lookup key and source column must have matching SQL type and size")
-        if key.get("type") not in INTEGER_BYTES and key.get("type") not in TEXT_TYPES:
-            raise ChartSpecError(f"{where}: only integer/text lookup keys are supported")
-        if column_kind(label) != "text":
-            raise ChartSpecError(f"{where}: lookup label must be a text column")
+            raise ChartSpecError(f"{where}: {field['name']!r} already has select/lookup settings; they are not "
+                                 "replaced here (use repair for a saved database lookup)")
+        _saved_column(where, configs, field)
+        records, entry = _lookup_records(where, local, field, request, tables, source.get("schemaName"))
         config["columnType"] = 2
-        config["columnMeta"] = {
-            "dbMeta": meta["dbMeta"], "defaultValue": None, "defaultValueType": "NONE",
-            "isPrimaryKey": False, "resetToDefaultOnRowModify": False, "updateValueOnRowModify": False,
-            "fcVisualIdColumnName": None, "fcVisualLabelColumnName": None, "fcVisualName": None,
-            "isFilterBasedOnAnotherValue": False, "options": [], "selectionMethod": "LOAD_FROM_DATABASE",
-            "optionLinking": {"lookupConfig": [{"id": key["name"], "label": label["name"],
-                                               "linkingColumn": field["name"], "order": 0,
-                                               "schema": remote["schema"], "table": remote["table"]}]},
-        }
-        report.append({"column": field["name"], "table": f"{remote['schema']}.{remote['table']}",
-                       "key": key["name"], "label": label["name"]})
+        config["columnMeta"] = _lookup_meta(meta, records)
+        report.append(entry)
     by_path[base + "columnConfigs.json"] = plan_chart._encode(base + "columnConfigs.json", doc)
     body = plan_chart.with_source({"definition": {"parts": list(by_path.values())}}, envelope)
     problems = check_definition(body)
     if problems:
         raise ChartSpecError("lookup failed its own check: " + "; ".join(problems))
     return body, {"sheet": sheet["displayName"], "lookups": report}
+
+
+# ---------------------------------------------------------------- repair (lookups and source labels)
+
+DRY_RUN_STOP = ("STOP: this was a dry run and nothing was saved. Show these changes to the user and end your turn. "
+                "Run again with --out and send the update only after the user replies yes to this list; the "
+                "original request is not that yes")
+REPAIR_KEYS = {"sheet", "lookups", "sourceMeta"}
+META_KEYS = ("connectionName", "databaseId", "dbDisplayName", "workspaceId", "workspaceName")
+
+
+def read_source_records(source: dict, token: str | None = None, http=None) -> dict:
+    """The current connection, workspace and SQL database records a PowerTable source names (public GETs only)."""
+    target = source.get("sqlTargetArtifact") or {}
+    ids = {"connection": source.get("connectionId"), "workspace": target.get("workspaceId"),
+           "database": target.get("artifactId")}
+    for label, value in ids.items():
+        if not plan_chart.GUID.match(str(value or "")):
+            raise ChartSpecError(f"source.json {label} id {value!r} is not a GUID; nothing was read or written")
+    http = http or plan_chart._fabric_http
+    token = token if token is not None else plan_chart._fabric_token()
+    return {"connection": _get(http, token, f"/v1/connections/{ids['connection']}", "Get Connection"),
+            "workspace": _get(http, token, f"/v1/workspaces/{ids['workspace']}", "Get Workspace"),
+            "database": _get(http, token, f"/v1/workspaces/{ids['workspace']}/sqlDatabases/{ids['database']}",
+                             "Get SQL Database")}
+
+
+def _repaired_meta(where: str, source: dict, records: Any) -> dict:
+    target = source.get("sqlTargetArtifact") or {}
+    expected = {"connection": source.get("connectionId"), "workspace": target.get("workspaceId"),
+                "database": target.get("artifactId")}
+    if not isinstance(records, dict):
+        raise ChartSpecError("the source records must hold connection, workspace and database")
+    for label, value in expected.items():
+        record = records.get(label)
+        if not isinstance(record, dict) or str(record.get("id", "")).lower() != str(value).lower():
+            raise ChartSpecError(f"{where}: the {label} record does not match the saved source binding; "
+                                 "nothing was changed")
+        if not isinstance(record.get("displayName"), str) or not record["displayName"].strip():
+            raise ChartSpecError(f"{where}: the {label} record has no displayName; nothing was changed")
+    meta = source.get("meta")
+    if meta is None:
+        meta = {}
+    if not isinstance(meta, dict):
+        raise ChartSpecError(f"{where}: source.meta is not an object; nothing was changed")
+    return {**meta, "connectionName": records["connection"]["displayName"],
+            "databaseId": target.get("artifactId"), "dbDisplayName": records["database"]["displayName"],
+            "workspaceId": target.get("workspaceId"), "workspaceName": records["workspace"]["displayName"]}
+
+
+def repair_definition(envelope: dict, spec: Any, tables: Any = None, fetch=None) -> tuple[dict | None, dict]:
+    """(Update Definition body or None, report): replace or restore database lookups on named columns and/or
+    refill source.meta labels from the current public records. Only that sheet's columnConfigs.json and
+    source.json can change; every other part keeps its bytes."""
+    if not isinstance(spec, dict) or set(spec) - REPAIR_KEYS or not isinstance(spec.get("sheet"), str):
+        raise ChartSpecError("the repair spec is {\"sheet\": ..., \"lookups\": [...], \"sourceMeta\": true} "
+                             "with lookups, sourceMeta or both")
+    lookups, want_meta = spec.get("lookups"), spec.get("sourceMeta", False)
+    if want_meta is not True and want_meta is not False:
+        raise ChartSpecError("'sourceMeta' must be true or false")
+    if lookups is None and not want_meta:
+        raise ChartSpecError("name the lookups to repair, sourceMeta: true, or both")
+    if lookups is not None and (not isinstance(lookups, list) or not lookups):
+        raise ChartSpecError("'lookups' must be a non-empty list")
+    by_path, sheet, base, where = _powertable_parts(envelope, spec["sheet"])
+    report: dict[str, Any] = {"sheet": sheet.get("displayName"), "lookups": [], "sourceMeta": {}}
+    if lookups is not None:
+        if tables is None:
+            raise ChartSpecError("--tables (the output of tables for this database) is needed to repair lookups")
+        by_path, _, _, _, source, local, doc, configs = _lookup_context(envelope, spec, tables)
+        taken, changed = set(), False
+        for request in lookups:
+            _check_lookup_request(request)
+            field = _catalog_column(where, local["columns"], request["column"])
+            if field["name"] in taken:
+                raise ChartSpecError(f"lookup column {field['name']!r} was requested twice")
+            taken.add(field["name"])
+            config = _saved_column(where, configs, field)
+            meta = config.get("columnMeta") or {}
+            records, entry = _lookup_records(where, local, field, request, tables, source.get("schemaName"))
+            if meta.get("optionLinking") or config.get("columnType") == 2:
+                if meta.get("selectionMethod") != "LOAD_FROM_DATABASE":
+                    raise ChartSpecError(f"{where}: {field['name']!r} is a select list "
+                                         f"({meta.get('selectionMethod')}), not a database lookup; it is not replaced")
+                link = meta.get("optionLinking")
+                extra = sorted(k for k, v in (link or {}).items() if k != "lookupConfig" and v not in (None, [], {}, ""))
+                if not isinstance(link, dict) or extra:
+                    raise ChartSpecError(f"{where}: {field['name']!r} has lookup settings set in the editor {extra}; "
+                                         "change them in the editor")
+                before = link.get("lookupConfig")
+                new_meta = {**meta, "optionLinking": {**link, "lookupConfig": records}}
+            else:
+                before, new_meta = None, _lookup_meta(meta, records)
+            entry = {**entry, "before": before, "after": records}
+            if before == records:
+                entry["status"] = "unchanged"
+            else:
+                config["columnType"], config["columnMeta"], changed = 2, new_meta, True
+                entry["status"] = "replaced" if before else "restored"
+            report["lookups"].append(entry)
+        if changed:
+            by_path[base + "columnConfigs.json"] = plan_chart._encode(base + "columnConfigs.json", doc)
+    if want_meta:
+        source_doc = plan_chart._decode(by_path[base + "source.json"])
+        source = source_doc.get("source") or {}
+        fetch = fetch or read_source_records
+        meta = _repaired_meta(where, source, fetch(source))
+        old = source.get("meta") if isinstance(source.get("meta"), dict) else {}
+        report["sourceMeta"] = {k: {"before": old.get(k), "after": meta[k]} for k in META_KEYS if old.get(k) != meta[k]}
+        if report["sourceMeta"]:
+            source["meta"] = meta
+            by_path[base + "source.json"] = plan_chart._encode(base + "source.json", source_doc)
+    if not report["sourceMeta"] and all(e.get("status") == "unchanged" for e in report["lookups"]):
+        report["changes"] = "nothing to repair"
+        return None, report
+    body = plan_chart.with_source({"definition": {"parts": list(by_path.values())}}, envelope)
+    problems = check_definition(body)
+    if problems:
+        raise ChartSpecError("the repair failed its own check: " + "; ".join(problems))
+    return body, report
+
+
+# ---------------------------------------------------------------- round-trip guard
+
+GUARDED_PARTS = ("automations.json", "approvals.json")
+
+
+def _visual_parts(envelope: dict) -> dict:
+    """{lowercased visual base path: {part name: decoded}} for every configured PowerTable visual."""
+    by_path = {p["path"].lower(): p for p in plan_chart._parts(envelope)}
+    definition = plan_chart._decode(by_path["definition.json"])
+    out = {}
+    for sheet in definition.get("sheets", []):
+        if sheet.get("sheetType") != POWERTABLE:
+            continue
+        for visual in sheet.get("workloadItemEntityVisuals", []) or []:
+            if visual.get("visualType") != POWERTABLE:
+                continue
+            base = f"sheets/{sheet['recordGuid']}/visuals/{visual['visualId']}/".lower()
+            parts = {name: plan_chart._decode(part) for path, part in by_path.items()
+                     if path.startswith(base) and "/" not in (name := path[len(base):])}
+            out[base] = {"where": repr(sheet.get("displayName")), "parts": parts}
+    return out
+
+
+def round_trip_problems(base_envelope: dict, body: dict) -> tuple[list[str], list[str]]:
+    """(problems, notes): automations.json and approvals.json must travel unchanged, and saved forms must stay."""
+    before, after = _visual_parts(base_envelope), _visual_parts(body)
+    problems, notes = [], []
+    for path, saved in before.items():
+        if path not in after:
+            continue  # the sheet itself was removed; the sheet flow owns that
+        where, old, new = saved["where"], saved["parts"], after[path]["parts"]
+        for name in GUARDED_PARTS:
+            if name in old and name not in new:
+                problems.append(f"{where}: {name} is saved but missing from the body; leaving it out deletes its "
+                                "saved records")
+            elif name in old and old[name] != new[name]:
+                problems.append(f"{where}: {name} differs from --base; automations and approvals are never changed")
+            elif name not in old and name in new:
+                problems.append(f"{where}: {name} is new in the body; automations and approvals are not authored")
+        if "forms.json" in old:
+            kept = {str(f.get("recordGuid", "")).lower(): f for f in (new.get("forms.json") or {}).get("forms") or []
+                    if isinstance(f, dict)}
+            for form in old["forms.json"].get("forms") or []:
+                if isinstance(form, dict) and kept.get(str(form.get("recordGuid", "")).lower()) != form:
+                    problems.append(f"{where}: saved form {form.get('title')!r} changed or was removed")
+    for path, saved in after.items():
+        automations = (saved["parts"].get("automations.json") or {}).get("automations") or []
+        missing = [a.get("name") for a in automations if isinstance(a, dict) and not a.get("recordGuid")]
+        if missing:
+            notes.append(f"{saved['where']}: automations {missing} have no recordGuid; an update that carries them "
+                         "may recreate them, so check them in the editor afterwards")
+    return problems, notes
 
 
 # ---------------------------------------------------------------- CLI
@@ -858,8 +1140,27 @@ def cmd_shell(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_repair(args: argparse.Namespace) -> int:
+    body, report = repair_definition(_read(args.definition), _read(args.spec),
+                                     _read(args.tables) if args.tables else None)
+    if body is not None and args.out:
+        Path(args.out).write_text(json.dumps(body), encoding="utf-8")
+    result = {"out": args.out if body is not None else None, "dryRun": not args.out, **report}
+    if body is not None and not args.out:
+        result["next"] = DRY_RUN_STOP
+    print(json.dumps(result, indent=1, ensure_ascii=False))
+    return 0
+
+
 def cmd_check(args: argparse.Namespace) -> int:
-    problems = check_definition(_read(args.definition))
+    body = _read(args.definition)
+    problems = check_definition(body)
+    notes: list[str] = []
+    if args.base:
+        more, notes = round_trip_problems(_read(args.base), body)
+        problems += more
+    for note in notes:
+        print(f"note: {note}")
     for problem in problems:
         print(f"problem: {problem}")
     print("ok: every PowerTable sheet is consistent" if not problems else f"{len(problems)} problem(s)")
@@ -903,6 +1204,13 @@ def main(argv: list[str] | None = None) -> int:
     features.add_argument("--spec", required=True, help="request JSON: {sheet, forms: [{name, columns}]}")
     features.add_argument("--out", required=True, help="where to write the Update Definition body")
     features.set_defaults(func=cmd_features)
+    repair = sub.add_parser("repair", help="replace or restore database lookups and/or refill source labels on "
+                            "an existing PowerTable (dry run without --out)")
+    repair.add_argument("--definition", required=True, help="Get Definition result JSON")
+    repair.add_argument("--spec", required=True, help="request JSON: {sheet, lookups?: [...], sourceMeta?: true}")
+    repair.add_argument("--tables", help="output of tables for the source database (needed for lookups)")
+    repair.add_argument("--out", help="where to write the Update Definition body (leave out for a dry run)")
+    repair.set_defaults(func=cmd_repair)
     shell = sub.add_parser("shell", help="add an empty, uninitialized PowerTable sheet (no source or columns)")
     shell.add_argument("--definition", required=True, help="Get Definition result JSON")
     shell.add_argument("--spec", required=True, help="request JSON: {sheet: <new name>}")
@@ -910,6 +1218,8 @@ def main(argv: list[str] | None = None) -> int:
     shell.set_defaults(func=cmd_shell)
     check = sub.add_parser("check", help="check every PowerTable sheet of a definition offline")
     check.add_argument("--definition", required=True, help="Get Definition result or Update Definition body")
+    check.add_argument("--base", help="the Get Definition the body was built from: automations, approvals and "
+                       "saved forms must travel unchanged")
     check.set_defaults(func=cmd_check)
     args = parser.parse_args(argv)
     try:

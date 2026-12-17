@@ -86,6 +86,8 @@ Add the parameters first (`format`), then the column (`add-column` on that body)
 4. Echo the Plan, sheet and parameters; `python3 <skill>/scripts/plan_chart.py update --workspace W --plan P --body body.json`
    (never raw `az rest`; it waits on a 202, never resend); `getdef --out readback.json` and
    `python <skill>/scripts/plan_planning.py check --definition readback.json`.
+5. Before reporting success, verify the service retained the requested changes:
+   `python <skill>/scripts/plan_sheet.py check --body body.json --definition readback.json`.
 
 ## Errors
 
@@ -116,7 +118,7 @@ Add the parameters first (`format`), then the column (`add-column` on that body)
 ### Example 1: growth parameter in a formula
 
 **User**: "On Planning 2, add a Growth rate parameter at 5% and a column Actuals grown = Actuals × (1 + growth)."
-**Agent**: `format` with a percent number parameter, then `add-column` with `[Actuals] * (1 + {Growth rate})`; one update, readback, `check`.
+**Agent**: `format` with a percent number parameter, then `add-column` with `[Actuals] * (1 + {Growth rate})`; one update, readback, and both checks.
 
 ### Example 2: missing value
 

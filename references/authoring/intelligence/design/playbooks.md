@@ -27,7 +27,7 @@ regions from `references/authoring/intelligence/design/layouts.md`.
 | One number | `CARD` (with `PY` or `PL`) | A KPI | Never a chart of one value |
 | Trend | `LINE` | One month-grain column, 7 or more points | 6 or fewer periods: `COLUMN_VERTICAL` or cards |
 | Ranking | `COLUMN_HORIZONTAL` | About 20 entities or fewer | More: a `TABLE` of the top entities |
-| Actual against a comparison | `COLUMN_INTEGRATED_HORIZONTAL` | The model has a `PY` measure | `COLUMN_HORIZONTAL` with AC + PL |
+| Actual against a comparison | `COLUMN_HORIZONTAL` with AC + PY (+ PL) | The model has a `PY` measure | `COLUMN_HORIZONTAL` with AC + PL |
 | Bridge (what moved the total) | `WATERFALL_HORIZONTAL` (variance), `WATERFALL_SINGLE_MEASURE_VERTICAL` (one measure) | 15 steps or fewer | Ranked variance bars |
 | Part of a whole | `DONUT_CHART` | 5 slices or fewer | 6-20: `COLUMN_HORIZONTAL`; more: `TREE_MAP` |
 | Mix over time | `STACKED_COLUMN_VERTICAL` | 5 stack members or fewer | One `LINE` with several measures |
@@ -72,12 +72,14 @@ use the right column.
 | KPI cards | `CARD`: AC + PL (+ PY) | `CARD`: AC + PL |
 | Hero, over months | `LINE_INTEGRATED`: AC + PY + PL | `LINE`: AC + PL |
 | Bridge by entity | `WATERFALL_HORIZONTAL`: AC + PY + PL | `COLUMN_HORIZONTAL`: AC + PL |
-| Variance by entity | `COLUMN_INTEGRATED_HORIZONTAL`: AC + PY + PL | `COLUMN_HORIZONTAL`: AC + PL |
+| Variance by entity | `COLUMN_HORIZONTAL`: AC + PY + PL | `COLUMN_HORIZONTAL`: AC + PL |
 | Exceptions | `TABLE`: entity with actual, plan and variance measures | same |
 
-The integrated variance charts draw the difference and the % difference beside
-each bar, anchored at zero. They require `PY` and draw the difference against it
-by default; `PL` adds the plan as a second reference. So for "are we on plan?"
+The integrated variance bar (`COLUMN_INTEGRATED_HORIZONTAL`) has no tested
+template yet, so it is not recommended. The other integrated variance charts
+draw the difference and the % difference beside each bar, anchored at zero.
+They require `PY` and draw the difference against it by default; `PL` adds the
+plan as a second reference. So for "are we on plan?"
 alone, prefer the right column; use the left one when the user also asks about
 growth. Never put the plan measure in the `PY` bucket: the chart labels it "PY".
 Say in the brief which column you used. No date column: drop the trend and use

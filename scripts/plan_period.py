@@ -13,7 +13,7 @@ import plan_chart as chart
 from plan_chart_links import field_filter
 
 
-SPEC_KEYS = {"year", "start", "end", "endFrom", "sheets"}
+SPEC_KEYS = {"year", "start", "end", "endFrom", "sheets", "readersOnly"}
 
 
 def data_end(catalog: dict, spec: dict) -> tuple[int, str | None]:
@@ -130,6 +130,45 @@ def hierarchy_year(year: dict) -> bool:
     return year.get("columnType") != "Column"
 
 
+def readers_only(spec: dict) -> bool:
+    """`readersOnly: true` scopes only visuals that read another sheet (the plain-Year fallback)."""
+    value = spec.get("readersOnly", False)
+    if not isinstance(value, bool):
+        raise chart.ChartSpecError("readersOnly must be true or false")
+    if value and isinstance(spec.get("year"), dict) and "level" in spec["year"]:
+        raise chart.ChartSpecError("readersOnly takes a plain Year column; a date-hierarchy Year breaks readers")
+    return value
+
+
+def plain_years(catalog: dict, table: str) -> list[dict]:
+    """Whole-number Year columns of a model table: an exact 'Year' first, else every Int64 '...year...'."""
+    found = [f for f in catalog.get("fields", []) if f.get("kind") == "column" and f.get("dataType") == "Int64"
+             and str(f.get("table", "")).casefold() == str(table).casefold() and "year" in str(f.get("name")).casefold()]
+    exact = [f for f in found if str(f.get("name")).casefold() == "year"]
+    return exact if len(exact) == 1 else found
+
+
+def reader_fallback(spec: dict, catalog: dict, end: int, readers: list[dict]) -> dict:
+    """What a plain Year column would scope on the readers a date-hierarchy Year skipped. Never applied here."""
+    table = spec["year"].get("table", "")
+    choices = plain_years(catalog, table)
+    sheets = sorted({r["sheet"] for r in readers})
+    if not choices:
+        return {"refused": f"{table} has no whole-number Year column, so these readers keep every year their source "
+                          "shows; a date-hierarchy Year breaks them (\"Failed to execute semantic model request\")"}
+    if len(choices) > 1:
+        return {"choices": [f"{c['table']}[{c['name']}]" for c in choices],
+                "next": "ask the user which Year column should scope the readers; change nothing until they answer"}
+    hit = choices[0]
+    key = f"{hit['table']}[{hit['name']}]"
+    return {"offer": key,
+            "spec": {"year": {"table": hit["table"], "column": hit["name"]}, "start": spec["start"], "end": end,
+                     "sheets": sheets, "readersOnly": True},
+            "wouldChange": [{**r, "filter": f"{key} {spec['start']}..{end}"} for r in readers],
+            "next": (f"offer {key} for these readers and change nothing until the user says yes; then run set "
+                     "again with this spec, send one update and check it")}
+
+
 def reads_sheets(props: dict) -> bool:
     """A grid or chart with a From Sheets value takes its rows from the source sheet's query."""
     return any(a.get("sourceType") == "Visual" for a in props.get("pivotAssignments", []))
@@ -139,6 +178,7 @@ def apply_period(envelope: dict, spec: dict, catalog: dict) -> tuple[dict, dict]
     if catalog.get("model", {}).get("id") != chart.model_reference(envelope)["id"]:
         raise chart.ChartSpecError("period field catalog belongs to a different model")
     year, filters = year_scope(catalog, spec, envelope)
+    only_readers = readers_only(spec)
     parts = {p["path"]: dict(p) for p in chart._parts(envelope)}
     definition = chart._decode(parts["definition.json"])
     only = sheet_names(spec, definition)
@@ -150,6 +190,8 @@ def apply_period(envelope: dict, spec: dict, catalog: dict) -> tuple[dict, dict]
             if visual.get("isEmbedded") or visual["visualType"] in ("TEXT", "BI_TEXT", "SHAPE"):
                 continue
             path = f"sheets/{sheet['recordGuid']}/visuals/{visual['visualId']}/properties.json"
+            if only_readers and not (path in parts and reads_sheets(chart._decode(parts[path]).get("properties", {}))):
+                continue
             if visual["visualType"] in FILTER_ONLY and not (path in parts and _names_year(
                     chart._decode(parts[path]).get("properties", {}), year["id"])):
                 skipped.append({"sheet": sheet["displayName"], "visualId": visual["visualId"],
@@ -197,17 +239,23 @@ def apply_period(envelope: dict, spec: dict, catalog: dict) -> tuple[dict, dict]
                     notes.append(f"{sheet['displayName']}: Forecast {label!r} starts from the period before "
                                  f"{year_start}, which a scope from {spec['start']} hides; scope from "
                                  f"{year_start - 1} to keep it")
-    if not changed:
-        raise chart.ChartSpecError("no configured data visuals to scope")
-    body = chart.with_source({"definition": {"parts": list(parts.values())}}, envelope)
     end, source = data_end(catalog, spec)
+    if not changed and readers:
+        fallback = reader_fallback(spec, catalog, end, readers)
+        raise chart.ChartSpecError("no configured data visuals to scope with the date-hierarchy Year: every one reads "
+                                   "another sheet. " + json.dumps(fallback, ensure_ascii=False))
+    if not changed:
+        raise chart.ChartSpecError("no configured data visuals to scope" + (" that read another sheet"
+                                                                            if only_readers else ""))
+    body = chart.with_source({"definition": {"parts": list(parts.values())}}, envelope)
     report = {"yearField": year["id"], "start": spec["start"], "end": end, "visuals": changed}
     if source:
         report["endFrom"] = source
     if readers:
         report["skippedReaders"] = readers
+        report["readerFallback"] = reader_fallback(spec, catalog, end, readers)
         notes.append("sheets that read another sheet keep every year their source shows: a Year filter on "
-                     "a date hierarchy breaks them; use a plain Year column to scope them")
+                     "a date hierarchy breaks them; see readerFallback")
     if skipped:
         report["skippedFilters"] = skipped
     hit = ({} if "level" in spec["year"] else
@@ -235,6 +283,7 @@ def check_period(envelope: dict, spec: dict, catalog: dict) -> list[str]:
     if catalog.get("model", {}).get("id") != chart.model_reference(envelope)["id"]:
         raise chart.ChartSpecError("period field catalog belongs to a different model")
     year, expected = year_scope(catalog, spec, envelope)
+    only_readers = readers_only(spec)
     problems = []
     by_path = {p["path"]: p for p in chart._parts(envelope)}
     definition = chart._decode(by_path["definition.json"])
@@ -246,6 +295,8 @@ def check_period(envelope: dict, spec: dict, catalog: dict) -> list[str]:
             if visual.get("isEmbedded") or visual["visualType"] in ("TEXT", "BI_TEXT", "SHAPE"):
                 continue
             path = f"sheets/{sheet['recordGuid']}/visuals/{visual['visualId']}/properties.json"
+            if only_readers and not (path in by_path and reads_sheets(chart._decode(by_path[path]).get("properties", {}))):
+                continue
             if visual["visualType"] in FILTER_ONLY and path in by_path and not _names_year(
                     chart._decode(by_path[path]).get("properties", {}), year["id"]):
                 continue  # a navigator or a Super Filter on another field shows no Year values

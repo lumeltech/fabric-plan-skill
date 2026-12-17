@@ -28,7 +28,10 @@
 - [Modes and Field Conditions](#modes-and-field-conditions)
 - [Historical Capability Coverage](#historical-capability-coverage)
 - [Remaining Limitations](#remaining-limitations)
-- [Workflow](#workflow)
+- [Add a slicer](#add-a-slicer)
+- [Configure native settings](#configure-native-settings)
+- [Placement](#placement)
+- [Verify with a readback](#verify-with-a-readback)
 
 ## What a Super Filter is
 

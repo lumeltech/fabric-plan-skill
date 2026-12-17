@@ -458,7 +458,7 @@ def edit(envelope, spec, catalog=None, new_id=lambda: str(uuid.uuid4())):
             # The editor writes `destinations: []` on every new visual; an empty list configures nothing.
             configured = {key: value for key, value in writeback.items()
                           if key not in {"$schema", "version"} and not (key == "destinations" and value == [])}
-            require(not configured, "templates with writeback configuration cannot be cloned")
+            require(not configured, "templates with configured destination settings cannot be cloned")
             require(props.get("visualType") in {15, 50} or bool(props.get("visualState")), "template has no native visual state")
             name, patch = request.get("name"), request.get("properties", {})
             require(isinstance(name, str) and bool(name.strip()), "new visual needs a layer name")

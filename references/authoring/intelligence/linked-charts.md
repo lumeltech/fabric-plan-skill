@@ -5,8 +5,13 @@ or an existing single-source numeric Planning Blend, in `AC`. This is not an
 embedded grid and does not require InfoBridge. The model still supplies grouping
 fields. Their ordered identities must equal the source grid's rows then columns;
 other chart types, roles, Forecast/Native sources and grain conversion are refused.
-For a chart by Year when the source sheet has other fields, or of a Forecast, use
-an ordinary model chart instead.
+Blend dimension mappings are scoped to their target visual. Preserve mappings
+for existing consumers and add `match` mappings for the new chart's own visual;
+do not rewrite another visual's rules.
+If the user requests a Forecast or different grouping grain, report that the
+linked chart cannot show it. Offer to embed the original Planning grid instead.
+An ordinary model chart is an alternative only if the user agrees to use
+different, model-backed values.
 
 Resolve the source sheet/column or Blend by exact name/ID from the fresh definition.
 An imported Native companion is not a new local DataInput: select its real origin.

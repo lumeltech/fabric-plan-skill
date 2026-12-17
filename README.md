@@ -15,6 +15,24 @@ Fabric discovery, and long-running-operation guidance needed by `plan-cli` is
 included in [`references/common-cli.md`](references/common-cli.md) and
 [`references/common-core.md`](references/common-core.md).
 
+## Capabilities
+
+- Create and manage Plan items, sheets, semantic-model bindings and the native
+  Home landing page.
+- Author Intelligence charts, text boxes, Super Filters, page navigation and
+  embedded Planning grids; inspect or repair chart filter cards.
+- Build Planning grids with inputs, formulas, Forecasts, From Sheets columns
+  and Blends; edit saved formulas, conditional formatting and saved views.
+- Configure Planning layout, display and row templates; list or remove
+  supported inserted rows and read InfoBridge configuration.
+- Add PowerTables backed by existing SQL tables and repair lookups or source
+  labels.
+- Validate exported or saved definitions and narrate supplied visual evidence
+  without writing narratives back.
+
+See [the skill entry point](SKILL.md) for supported operations and explicit
+limitations; some editor-only operations are intentionally declined.
+
 ## Install
 
 Clone this repository as `plan-cli` inside the skill directory used by your
@@ -43,6 +61,15 @@ python3 .github/skills/plan-cli/scripts/plan_definition.py path/to/export.json
 ```
 
 Run the scripts with `--help` to inspect each available operation.
+
+## Local tests
+
+The offline tests exercise the standalone skill and helpers without a Fabric
+workspace or Azure sign-in:
+
+```bash
+python3 -m unittest discover -s tests
+```
 
 ## Safety
 

@@ -194,7 +194,7 @@ in a loop -- it is a documented-by-observation wait, not a failure to fix.
 
 ### Avoid
 
-- Do NOT send a `definition` or any sheet/visual/writeback payload from the
+- Do NOT send a `definition` or any sheet or visual payload from the
   item routes here; build definition content with the route for it in the
   SKILL.md index, each through its own script.
 - Do NOT append `?updateMetadata=true` or any other undocumented query

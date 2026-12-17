@@ -16,6 +16,7 @@ in Reading mode after a public Update Definition, and the service saved them exa
   tree setting is on.
 * Organization tree: saved, but rendered flat (parent links not applied), so it is refused.
 
+Run on its own, ``plan_navtree.py style`` restyles an existing tab navigator (colours, optional Arial).
 Used by plan_chart.py (``add`` items ``{"type": "PAGE_NAVIGATOR"}`` and ``{"type": "DECOMPOSITION_TREE",
 "levels": [...], "measure": {...}}``, ``visuals`` and ``edit`` move/resize/place) and by
 plan_planning.py ``check``. Standard library only.
@@ -305,3 +306,131 @@ def _tree_problems(where: str, registration: Any, props: dict) -> list[str]:
                 p.get("id") == a.get("id") for p in c.get("pivotAssignments") or []) for c in cards):
             out.append(f"{where}: field {a.get('id')} ({a.get('bucketId')}) has no filter card")
     return out
+
+
+# ---------------------------------------------------------------- restyle an existing tab navigator (F24)
+
+STYLE_STATES = {"default": "DEFAULT", "active": "ACTIVE"}
+STYLE_PARTS = {"fill": ("fill", "fillColor"), "text": ("text", "fontColor"), "border": ("border", "color"),
+               "icon": ("icon", "color")}
+STYLE_KEYS = {"sheet", "navigator", "default", "active", "font"}
+STYLE_FONTS = ("Arial",)
+RENAME_REFUSAL = ("a tab shows its sheet's name; renaming a tab is not supported (rename the sheet instead)")
+STYLE_REFUSED = {"labels": RENAME_REFUSAL, "rename": RENAME_REFUSAL, "tabs": RENAME_REFUSAL,
+                 "buttons": BUTTON_REFUSAL, "type": BUTTON_REFUSAL, "action": BUTTON_REFUSAL,
+                 "pages": PAGES_REFUSAL, "selectedPages": PAGES_REFUSAL, "hover": "only the default and active "
+                 "(current sheet) looks are changed here", "pressed": "only the default and active (current sheet) "
+                 "looks are changed here"}
+
+
+def _hex(where: str, value: Any) -> str:
+    if not isinstance(value, str) or len(value) != 7 or value[0] != "#" or any(
+            c not in "0123456789abcdefABCDEF" for c in value[1:]):
+        raise NavTreeError(f"{where} must be a hex colour like #1F4E79; got {value!r}")
+    return value
+
+
+def restyle(envelope: dict, spec: Any) -> tuple[dict, dict]:
+    """(Update Definition body, report): new colours (and optionally Arial) on an existing tab navigator.
+
+    Only ``navigatorState.style`` changes: DEFAULT and ACTIVE ``shapeState`` fill, text, border and icon
+    colours, merged into what is saved; every other part of the Plan is sent back unchanged.
+    """
+    import plan_chart  # lazy: plan_chart imports this module
+
+    if not isinstance(spec, dict):
+        raise NavTreeError("the style spec must be {\"sheet\": ..., \"default\": {...}, \"active\": {...}}")
+    for key, why in STYLE_REFUSED.items():
+        if key in spec:
+            raise NavTreeError(why)
+    if set(spec) - STYLE_KEYS or not set(spec) & {"default", "active", "font"}:
+        raise NavTreeError(f"the style spec takes {sorted(STYLE_KEYS)}, with at least default, active or font")
+    if spec.get("font") is not None and spec["font"] not in STYLE_FONTS:
+        raise NavTreeError(f"navigator font must be one of {list(STYLE_FONTS)}; got {spec['font']!r}")
+    parts = [dict(p) for p in plan_chart._parts(envelope)]
+    by_path = {p["path"]: p for p in parts}
+    definition = plan_chart._decode(by_path["definition.json"])
+    sheet = plan_chart._find_sheet(definition, spec.get("sheet"))
+    found = []
+    for entry in sheet.get("workloadItemEntityVisuals") or []:
+        path = f"sheets/{sheet['recordGuid']}/visuals/{entry.get('visualId')}/properties.json"
+        if entry.get("isEmbedded") or path not in by_path:
+            continue
+        doc = plan_chart._decode(by_path[path])
+        props = doc.get("properties") or {}
+        state = (props.get("visualState") or {}).get("navigatorState")
+        if props.get("visualType") == NAVIGATOR_VISUAL_TYPE and isinstance(state, dict):
+            name = ((props.get("layerProperties") or {}).get("layerProperties") or {}).get("name")
+            found.append((entry["visualId"], name, path, doc, state))
+    ref = spec.get("navigator")
+    if ref is not None:
+        found = [f for f in found if ref in (f[0], f[1])]
+    if len(found) != 1:
+        listed = ", ".join(f"{f[0]} ({f[1]})" for f in found) or "none"
+        raise NavTreeError(f"sheet {sheet.get('displayName')!r} has {len(found)} matching navigators ({listed}); "
+                           "name one with 'navigator' (its id or title)" if found else
+                           f"sheet {sheet.get('displayName')!r} has no tab navigator; add one with plan_chart.py add")
+    visual_id, name, path, doc, state = found[0]
+    if state.get("type") != NAVIGATOR_TABS:
+        raise NavTreeError(f"navigator {visual_id} is a {state.get('type')}; {BUTTON_REFUSAL}")
+    style = state.get("style")
+    if not isinstance(style, dict) or not isinstance((style.get("DEFAULT") or {}).get("shapeState"), dict):
+        raise NavTreeError(f"navigator {visual_id} has no saved DEFAULT style; it is not changed")
+    changes = []
+    for key, wire_state in STYLE_STATES.items():
+        request = spec.get(key)
+        if request is None:
+            continue
+        if not isinstance(request, dict) or not request or set(request) - set(STYLE_PARTS):
+            raise NavTreeError(f"'{key}' takes any of {sorted(STYLE_PARTS)} as hex colours")
+        target = style.setdefault(wire_state, {})
+        if not isinstance(target, dict):
+            raise NavTreeError(f"navigator style {wire_state} is not an object; it is not changed")
+        shape = target.setdefault("shapeState", {})
+        for part, value in request.items():
+            section, field = STYLE_PARTS[part]
+            colour = _hex(f"'{key}' {part}", value)
+            holder = shape.setdefault(section, {})
+            if holder.get(field) != colour:
+                changes.append({"state": wire_state, "part": part, "from": holder.get(field), "to": colour})
+            holder[field] = colour
+    if spec.get("font"):
+        text = style["DEFAULT"]["shapeState"].setdefault("text", {})
+        if text.get("fontFamily") != spec["font"]:
+            changes.append({"state": "DEFAULT", "part": "font", "from": text.get("fontFamily"), "to": spec["font"]})
+        text["fontFamily"] = spec["font"]
+    by_path[path] = plan_chart._encode(path, doc)
+    out = [by_path[p["path"]] for p in parts]
+    problems_ = [p for p in problems(definition, {p["path"]: p for p in out}) if str(visual_id) in p]
+    if problems_:
+        raise NavTreeError("restyled navigator failed its check: " + "; ".join(problems_))
+    body = plan_chart.with_source({"definition": {"parts": out}}, envelope)
+    return body, {"sheet": sheet.get("displayName"), "navigator": visual_id, "title": name, "changes": changes,
+                  "status": "saved; the tab navigator renderer is the one already seen working"}
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+    import sys
+
+    parser = argparse.ArgumentParser(description="Restyle an existing tab Page Navigator (colours, optional Arial).")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sty = sub.add_parser("style", help="new DEFAULT/ACTIVE fill, text, border and icon colours on a tab navigator")
+    sty.add_argument("--definition", required=True, help="Get Definition result, or another command's body")
+    sty.add_argument("--spec", required=True, help="{sheet, navigator, default: {fill, text, border, icon}, "
+                     "active: {...}, font}")
+    sty.add_argument("--out", required=True, help="where to write the Update Definition body")
+    args = parser.parse_args(argv)
+    try:
+        envelope = json.loads(Path(args.definition).read_text(encoding="utf-8"))
+        body, report = restyle(envelope, json.loads(Path(args.spec).read_text(encoding="utf-8")))
+    except (NavTreeError, ValueError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    Path(args.out).write_text(json.dumps(body), encoding="utf-8")
+    print(json.dumps({"out": args.out, **report}, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

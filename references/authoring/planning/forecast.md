@@ -5,7 +5,9 @@
 > Planning sheet whose grid already has fields, and for each column its name and:
 > - **Forecast:** the actuals column (a model value in the grid), the last
 >   closed day, and the horizon's first and last day. The grid's Columns must hold
->   a date hierarchy (Year, then Quarter or Month) at the grain the user asked for.
+>   a date hierarchy (Year, then Quarter or Month) at the grain the user asked for;
+>   when the request names no date fields, take them from the model's calendar
+>   ([Date columns from the calendar](#date-columns-from-the-calendar)) instead of asking.
 > - **Editable when:** the input's range (as for any input) and a condition over
 >   other grid columns.
 > - **Anchored input:** its range and the parent row levels it is entered at.
@@ -20,10 +22,11 @@
 > **Scope**: appends a **Forecast** column, a Number input that is **editable
 > only when** a formula holds (with an optional on-change formula), or an input
 > **anchored** to parent row levels, with `plan_planning.py add-column`. It never
-> changes an existing column. Open periods start blank or from a number, another
-> column or a formula (a growth forecast). Trend or statistical forecasts,
-> anchors on column levels, other input types, attribute
-> formulas and writeback are not supported yet. Ordinary input and formula
+> changes an existing column, except `plan_planning.py edit-forecast`, which moves
+> a saved Forecast's dates. Open periods start blank or from a number, another
+> column or a formula (a growth forecast). Trend or statistical forecasts
+> and anchors on column levels are not supported yet (attribute
+> formulas: the Planning formulas reference, formulas.md). Ordinary input and formula
 > columns are in the Planning columns reference in the SKILL.md index; read it
 > for the flow, the range rules and formula syntax.
 >
@@ -35,7 +38,10 @@
 
 - [What each column does](#what-each-column-does)
 - [The column spec](#the-column-spec)
+- [Date columns from the calendar](#date-columns-from-the-calendar)
 - [As-of (to-date) columns](#as-of-to-date-columns)
+- [Move a Forecast's dates](#move-a-forecasts-dates)
+- [Review and repair a Forecast](#review-and-repair-a-forecast)
 - [Flow and readback](#flow-and-readback)
 - [Errors and troubleshooting](#errors-and-troubleshooting)
 - [Must / Prefer / Avoid](#must--prefer--avoid)
@@ -55,6 +61,35 @@
 by `-`, then `__`, then every column field id joined by `-` (all of the grid's
 fields, not only the anchored ones). The script computes it; `check`
 recomputes it, so an anchor goes stale if the grid's rows or columns change.
+
+**Typing on a subtotal.** Every Forecast column saves
+`edit_config.number_column_metadata.distribute_parent_value_to_children: true`
+(written by `add-column`; the editor shows "Distribute parent value to
+children" checked, 2026-12-09), so a value typed on a
+subtotal (a Market row, a quarter) is spread to its open children; closed
+(actual) periods stay read-only. This is the Forecast's own setting, not the
+weighted `inputRules` distribute (input-rules.md), which takes Number inputs
+only. Don't refuse a subtotal entry on a Forecast. In the editor a Jul-Dec
+2026 Forecast showed Jan-Jun closed and July-December blank, with the 2026
+total equal to the actuals; typing a subtotal was not exercised.
+
+**Actuals first.** `actuals` must already be a model value in the grid's
+Values (`'actuals' must name one column of this grid` otherwise): put it in
+`add-grid`'s `values`, then add the Forecast. The actuals column stays in the
+grid; columns are only appended, never removed.
+
+**Show only the measures the user named.** When the request lists which
+measures the grid shows (for example "Estimated Units, Current Forecast Units,
+Variance %, in this order"), every other column (the actuals the Forecast
+reads, a model total the comparison came from) must be hidden, not left
+visible. Add `columns` to `plan_planning.py format` on the same body, before
+the one Update Definition: `hide` the helper columns, `rename` a model value
+to the requested header instead of adding a copy, and `order` the named ones
+(Planning display reference, "Column order, names, hiding and percent").
+Hiding the actuals is safe: the Forecast links by id and its closed periods
+still showed actuals in the editor (2026-12-09). After the readback, `check`
+and confirm the visible columns are exactly the named ones, in order. Don't use
+a saved view (`pivot`) for this; that route is not checked in the editor.
 
 A Forecast also marks the grid's column fields as time levels
 (`isTimeDimension` true, `timeIntervalUnit` Year, Quarter or Month, `isNative`
@@ -111,6 +146,18 @@ An anchored input needs row subtotals and the column grand total showing. If
 (Planning format in the SKILL.md index), then `add-column` on its body; one
 update sends both.
 
+## Date columns from the calendar
+
+When a Forecast grid's request names no date fields, give `add-grid`
+`"columns": "calendar"` (Year > Quarter > Month) or
+`{"calendar": true, "levels": ["Year", "Quarter"]}`. The script picks the table
+with a Year column related to the Values' tables (`fields` relationships), else
+the fact table's own Year/Quarter/Month columns, and prefers a numeric month
+to a month name. It never uses a date-typed column. The report's `calendar`
+says which table and why; repeat it in the echo. If several calendars qualify
+(order date and ship date) it stops and lists them: ask once which, then pass
+`{"calendar": "<table>"}`. No related calendar: ask which date fields to use.
+
 ## As-of (to-date) columns
 
 A year-, quarter- or month-to-date total up to a date planners choose is a
@@ -125,7 +172,54 @@ date columns:
 `YTD`, `QTD` or `MTD`; the second argument is a period offset (normally `0`).
 Add the parameter with `format` first, then the column. On a probe Plan (Dec
 2026) "As of" 2025-06-30 gave YTD = Q1 + Q2 2025 and QTD = Q2 2025 in every
-column. A standalone "visual column" shown once beside the grid is not supported.
+column. To show it once per row beside the grid instead, add `"once": true`
+(Planning formulas reference).
+
+## Move a Forecast's dates
+
+To roll a Forecast on (close another quarter or month) or extend it into later
+years, `edit-forecast` changes only the saved Forecast's dates:
+
+```json
+{"sheet": "Planning 2", "forecast": "Forecast", "closedThrough": "2026-03-31",
+ "horizon": {"start": "2026-04-01", "end": "2027-12-31"}}
+```
+
+```bash
+python3 <skill>/scripts/plan_planning.py edit-forecast --definition getdef.json --spec forecast-dates.json --out body.json
+```
+
+`closedThrough` and either end of `horizon` are optional; the rest of the
+Forecast (actuals link, open default, edit settings) is kept. The script keeps
+the saved boundaries' distance from UTC midnight (the editor saves the
+author's local midnight) and marks the column fields as time levels if they
+aren't yet (a spec with only `sheet` and `forecast` does just that;
+`columnTimeLevels` names a field it doesn't recognise). Periods past the
+model's date table never show: say so when extending. Status: built from the
+saved Forecast shape; moving an existing Forecast's dates is not yet saved
+through the API or checked in the editor. Echo from and to, then one update,
+readback and `check`.
+
+## Review and repair a Forecast
+
+```bash
+python3 <skill>/scripts/plan_planning.py review-forecast --definition getdef.json [--sheet "<sheet>"]
+```
+
+Read-only without `--out`. For each Forecast column it reports `actuals` (id,
+header, in Values, `visible`: hidden actuals are fine), `closedThrough`,
+`horizon`, `timeLevels`, `distribute`, `openDefault` and `readBy` (From Sheets
+columns elsewhere), with `problems` and `warnings`, each with its `fix`:
+removed or non-model actuals, missing or out-of-order dates, a gap between the
+closed day and the horizon, dates inside a period of the finest level, an
+unmarked time axis, an open default naming a gone column, distribute unset.
+Exit 1 when a problem remains.
+
+The only repair: a From Sheets column reading a renamed Forecast or sheet keeps
+its link by id, and `repairs` re-points its saved names. Show the list and end
+the turn; after a yes rerun with `--out body.json`, one update, readback,
+`check`. Date problems go to `edit-forecast`; a broken actuals link or open
+default is not edited by plan-cli: report the `fix` text.
 
 ## Flow and readback
 
@@ -147,7 +241,8 @@ the lock was not checked. Don't quote values.
 
 | Symptom | Fix |
 |---|---|
-| `a forecast needs a date hierarchy` | Ask which date fields go on Columns; add them with `add-grid` on a new grid |
+| `a forecast needs a date hierarchy` | New grid with `add-grid` `"columns": "calendar"` (or the fields the user names) |
+| `several calendar tables could give` | Ask once which table; pass `{"calendar": "<table>"}` |
 | `not a recognised Year, Quarter or Month field` | If the field is a calendar level with another name (FY, Period), ask which level and pass `columnTimeLevels`; otherwise put real date fields on Columns |
 | `'actuals' … is a DataInput column` / `must name one column` | Use a model value in Values; add it with `add-grid` first |
 | `must be before the horizon starts` / `YYYY-MM-DD` | Ask for the last closed day and the horizon dates |
@@ -155,7 +250,9 @@ the lock was not checked. Don't quote values.
 | `anchor rows must be the top row levels` | Anchor to parents only, such as Region on a Region > Sub Region grid |
 | `row_sub_total` / `column_grand_total` are off | Run `format` with those totals showing, then `add-column` on its body |
 | `carry another dimension_hash` / `check`: hash is not … | The grid's fields changed after the anchor saved; report it, don't rewrite it |
-| `'type' must be 'input', 'formula', 'forecast' or 'fromSheet'` | Text, date, select and other input types aren't supported yet |
+| `'type' must be 'input', 'formula', 'forecast' or 'fromSheet'` | Text, date, select and other inputs are `input` with `kind` (Planning columns reference) |
+| `to roll the forecast on, move horizon.start too` | Give `horizon.start` the day after the new `closedThrough` |
+| `nothing to change` | The Forecast already has those dates and time levels |
 
 ## Must / Prefer / Avoid
 
@@ -217,16 +314,24 @@ only." (rows Region > Sub Region, row subtotals off)
 nothing; say so, and offer a Forecast whose `openDefault` is a growth formula,
 or a Region anchor.
 
+### Example 6a: roll the forecast on
+
+**Prompt:** "March is closed now; roll the Forecast on Planning 2 and extend it
+through 2027."
+
+**Flow:** `getdef`; `edit-forecast` with `closedThrough` 2026-03-31, `horizon`
+start 2026-04-01 and end 2027-12-31; echo from and to; one update; readback;
+`check`; mention that 2027 shows only if the date table has 2027.
+
 ### Example 6: monthly rolling forecast with a quarterly review
 
 **Prompt:** "Build a rolling monthly sales forecast for 2026 that starts from
 last month + 10%, and a quarterly review sheet with the variance and a comment."
 
 **Flow:**
-1. `fields`: pick the date table related to the fact table and its Year,
-   Quarter and Month fields (separate fields, not YearMonth).
+1. `fields` (relationships and date columns).
 2. Monthly sheet: `add-grid` with rows from the request (ask if none is
-   named), Columns Year > Quarter > Month, Values the actuals measure; then `add-column`:
+   named), `"columns": "calendar"`, Values the actuals measure; then `add-column`:
    ```json
    {"type": "forecast", "name": "Forecast", "actuals": "Actuals",
     "closedThrough": "2025-12-31",

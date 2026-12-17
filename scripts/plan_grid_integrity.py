@@ -82,7 +82,7 @@ def style_problems(state: dict, where: str) -> list[str]:
         elif kind == "number":
             ok = _positive(value)
         else:
-            ok = value in kind
+            ok = isinstance(value, str) and value in kind
         if not ok:
             problems.append(f"{where}: globalStyles.{key} is {value!r}; expected "
                             f"{sorted(kind) if isinstance(kind, set) else 'a positive number' if kind == 'number' else kind}")

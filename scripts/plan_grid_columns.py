@@ -4,7 +4,7 @@ A Planning grid keeps one `dataInput.json` record per column. Values from the mo
 `Native` records; this module adds two more kinds, in the shapes the Planning editor saves
 and that Update Definition kept and the editor rendered (live probe, November 2026):
 
-- a Number **input** column (`measure_type.DataInput`, editable, static default/min/max,
+- a Number **input** column (`measure_type.DataInput`, editable, static or null (blank) default, optional min/max,
   optional distribution of a parent value to its children; totals that sum or average the
   leaves; optional percent display);
 - a **formula** column (`measure_type.Formula`), whose formula refers to other columns as
@@ -25,6 +25,12 @@ grid's column shown here) by plan_grid_sources. An input may also be
 editable only where a formula holds (`allow_input.BasedOnFormula`) and carry an on-change
 formula (`on_change_formula`); both saved exactly on a probe Plan (December 2026), but the
 editing lock was not checked in the editor.
+Built from documented shapes only (not yet saved through the API or opened in the editor): a column
+listed earlier in a request may read a later one as its previous period (an opening balance that
+reads the closing balance); `"once": true` wraps a formula, Number, text or long text column's
+`measure_type` in `VisualColumn` (shown once per row; column total `None`); `[attr:Name]` reads a
+row attribute registered by plan_grid_attributes. `repair_records` rewrites comparing `=` as `==`
+in saved formula text.
 Standard library only.
 """
 
@@ -57,13 +63,13 @@ NON_NUMBER_TYPES = {key: code for code, _, key in list(INPUT_KINDS.values())[1:]
 UNSUPPORTED_KINDS: dict[str, str] = {}
 NUMBER_ONLY_KEYS = {"default", "min", "max", "distribute", "total", "format", "editableWhen", "onChange", "anchor"}
 INPUT_KEYS = {
-    "number": {"type", "name", "kind"} | NUMBER_ONLY_KEYS,
-    "text": {"type", "name", "kind"},
+    "number": {"type", "name", "kind", "once"} | NUMBER_ONLY_KEYS,
+    "text": {"type", "name", "kind", "once"},
     "select": {"type", "name", "kind", "options", "default"},
     "date": {"type", "name", "kind"},
     "person": {"type", "name", "kind"},
     "checkbox": {"type", "name", "kind", "default"},
-    "longtext": {"type", "name", "kind"},
+    "longtext": {"type", "name", "kind", "once"},
     "multiselect": {"type", "name", "kind", "options"},
 }
 # Fallback option colours when none is given (the probe's and an editor-made select column's).
@@ -71,7 +77,7 @@ OPTION_COLORS = ("#2E7D32", "#C62828", "#9CD740", "#FF000A")
 HEX_COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")
 COLUMN_KEYS = {
     "input": INPUT_KEYS["number"],
-    "formula": {"type", "name", "formula", "columnTimeLevels"},
+    "formula": {"type", "name", "formula", "columnTimeLevels", "once", "returns"},
     "forecast": plan_grid_advanced.FORECAST_KEYS,
     "fromSheet": plan_grid_sources.FROM_SHEET_KEYS,
 }
@@ -100,6 +106,9 @@ TIME_FORMULA = re.compile(r"\b(?:VALUEAT|MOVINGSUM|MOVINGAVERAGE|SHIFT|COLUMN\.C
 AGGREGATION_MAPS = ("row_measure_aggregation", "row_member_measure_aggregation", "row_dimension_aggregation")
 TOTALS = {"sum": "Sum", "average": "AverageLeaf"}  # how an input column's parent rows and totals add up
 INPUT_RULES = set(TOTALS.values())
+# Total methods a Number column may carry per axis (format "aggregation" sets the others; Formula is for formulas).
+TOTAL_METHODS = ("Sum", "Min", "Max", "Average", "AverageLeaf", "AverageExclusiveZero", "StandardDeviation",
+                 "First", "Last", "None")
 PERCENT_FORMAT = {"10": True, "11": 1}  # flag 10 = percent, 11 = decimals (one)
 
 
@@ -112,7 +121,10 @@ def new_column_id() -> str:
 
 def value_type(record: dict) -> str:
     """An input's column_type key (Number, ShortText, SingleSelect, ...); 'Number' for any other column."""
-    body = ((record.get("columnMeta") or {}).get("measure_type") or {}).get("DataInput")
+    measure_type = (record.get("columnMeta") or {}).get("measure_type") or {}
+    if isinstance(measure_type.get("VisualColumn"), dict):
+        measure_type = measure_type["VisualColumn"]
+    body = measure_type.get("DataInput")
     column_type = body.get("column_type") if isinstance(body, dict) else None
     return next(iter(column_type), "Number") if isinstance(column_type, dict) and column_type else "Number"
 
@@ -236,11 +248,15 @@ def grid_parameters(state: dict) -> dict[str, str]:
 
 
 def resolve_formula(formula: Any, columns: list[dict], where: str, own: tuple[str, str] | None = None,
-                    parameters: dict[str, str] | None = None) -> str:
-    """Turn `[Column label]` references into `M_<id>`, `{Parameter label}` into `VR_<id>`, and check them.
+                    parameters: dict[str, str] | None = None, ahead: dict[str, str] | None = None,
+                    attributes: dict[str, list[str]] | None = None) -> str:
+    """Turn `[Column label]` references into `M_<id>`, `{Parameter label}` into `VR_<id>`,
+    `[attr:Name]` into a registered row attribute's `Attr_<n>`, and check them.
 
     `own` is the new column's (label, id): its header may appear only as `[Own].RELATIVE(-n)`,
-    the previous period of the column itself (a roll-forward balance).
+    the previous period of the column itself (a roll-forward balance). `ahead` maps the headers of
+    columns added later in the same request to their ids; they too may appear only as their
+    previous period (an opening balance that reads the closing balance defined after it).
     """
     if not isinstance(formula, str) or not formula.strip():
         raise ChartSpecError(f"{where}: 'formula' must be a non-empty string, e.g. \"[Actuals] - [Target]\"")
@@ -253,8 +269,9 @@ def resolve_formula(formula: Any, columns: list[dict], where: str, own: tuple[st
     if own:
         by_label.setdefault(own[0].strip().lower(), []).append(own[1])
         known_ids.add(own[1])
+    known_ids.update((ahead or {}).values())
     out, last = [], 0
-    used_parameters = 0
+    used_parameters = used_attributes = 0
     for kind, value, pos in _tokens(formula):
         if kind == "parameter":
             label = value[1:-1].strip()
@@ -270,7 +287,26 @@ def resolve_formula(formula: Any, columns: list[dict], where: str, own: tuple[st
         if kind != "bracket":
             continue
         label = value[1:-1].strip()
+        if label.lower().startswith("attr:"):
+            name = label[5:].strip()
+            tokens = (attributes or {}).get(name.lower(), [])
+            if len(tokens) != 1:
+                what = (f"names {len(tokens)} registered attributes" if tokens else
+                        "is not a registered attribute of this grid; register it with add-column 'attributes'")
+                raise ChartSpecError(f"{where}: [attr:{name}] {what}; registered attributes are "
+                                     f"{sorted(attributes or {})}")
+            out.append(formula[last:pos])
+            out.append(tokens[0])
+            last = pos + len(value)
+            used_attributes += 1
+            continue
         ids = by_label.get(label.lower(), [])
+        if not ids and label.lower() in (ahead or {}):
+            if not SELF_PREVIOUS.match(formula, pos + len(value)):
+                raise ChartSpecError(f"{where}: [{label}] is added later in this request; a column can use a later "
+                                     f"one only as its previous period, [{label}].RELATIVE(-1) (an opening balance "
+                                     f"read from the closing balance), otherwise list [{label}] first")
+            ids = [ahead[label.lower()]]
         if own and ids == [own[1]] and not SELF_PREVIOUS.match(formula, pos + len(value)):
             raise ChartSpecError(f"{where}: [{label}] is this column itself; a column can use its own previous "
                                  f"value only, as [{label}].RELATIVE(-1)")
@@ -288,7 +324,7 @@ def resolve_formula(formula: Any, columns: list[dict], where: str, own: tuple[st
     if unknown:
         raise ChartSpecError(f"{where}: M_{unknown[0]} is not a column of this grid; refer to columns as "
                              f"[label], one of {labels}")
-    if not refs and not used_parameters:
+    if not refs and not used_parameters and not used_attributes:
         raise ChartSpecError(f"{where}: the formula refers to no column; use [label] for one of {labels}")
     for ref in refs:
         if ref in non_number:
@@ -334,20 +370,23 @@ def input_options(spec: dict, where: str) -> tuple[str, bool]:
     return TOTALS[total], fmt == "percent"
 
 
-def input_record(spec: dict, column_id: str, visual_id: str, where: str, columns: list[dict] | None = None) -> dict:
+def input_record(spec: dict, column_id: str, visual_id: str, where: str, columns: list[dict] | None = None,
+                 attributes: dict[str, list[str]] | None = None) -> dict:
     """The dataInput.json record of a Number input column (`columns` resolves editableWhen/onChange)."""
-    if "min" not in spec or "max" not in spec:
-        raise ChartSpecError(f"{where}: give 'min' and 'max'; an input with no range is not verified yet")
     _, percent = input_options(spec, where)
     if percent:
-        if "default" not in spec:
-            raise ChartSpecError(f"{where}: a percent input needs 'default' too, as a fraction (0.1 for 10%)")
+        if "min" not in spec or "max" not in spec or "default" not in spec:
+            raise ChartSpecError(f"{where}: a percent input needs 'min', 'max' and 'default' as fractions "
+                                 "(0.1 for 10%)")
         low, high, default = (_fraction(spec[k], k, where) for k in ("min", "max", "default"))
     else:
-        low = _number(spec["min"], "min", where)
-        high = _number(spec["max"], "max", where)
-        default = _number(spec.get("default", 0), "default", where)
-    if not low <= default <= high:
+        # No range given = no limit: the service saves null bounds and keeps them (live 2026-12-10).
+        low = _number(spec["min"], "min", where) if spec.get("min") is not None else None
+        high = _number(spec["max"], "max", where) if spec.get("max") is not None else None
+        # "default": null = cells start blank (live 2026-12-10); left out = 0, as before.
+        default = None if "default" in spec and spec["default"] is None \
+            else _number(spec.get("default", 0), "default", where)
+    if default is not None and ((low is not None and default < low) or (high is not None and default > high)):
         raise ChartSpecError(f"{where}: needs min <= default <= max (got {low} <= {default} <= {high})")
     distribute = spec.get("distribute", True)
     if not isinstance(distribute, bool):
@@ -356,9 +395,10 @@ def input_record(spec: dict, column_id: str, visual_id: str, where: str, columns
     allow: Any = "ReadAndEdit"
     on_change = ""
     if "editableWhen" in spec:
-        allow = {"BasedOnFormula": resolve_formula(spec["editableWhen"], columns or [], f"{where} editableWhen")}
+        allow = {"BasedOnFormula": resolve_formula(spec["editableWhen"], columns or [], f"{where} editableWhen",
+                                                   attributes=attributes)}
     if "onChange" in spec:
-        on_change = resolve_formula(spec["onChange"], columns or [], f"{where} onChange")
+        on_change = resolve_formula(spec["onChange"], columns or [], f"{where} onChange", attributes=attributes)
     return {
         "columnMeta": {
             "data_type": "Number", "description": "", "id": column_id, "label": name,
@@ -366,9 +406,9 @@ def input_record(spec: dict, column_id: str, visual_id: str, where: str, columns
                 "allow_input": allow,
                 "bound_to_filter_context": True,
                 "column_type": {"Number": {
-                    "default_value": {"Static": default},
-                    "min_value": {"Static": low},
-                    "max_value": {"Static": high},
+                    "default_value": None if default is None else {"Static": default},
+                    "min_value": None if low is None else {"Static": low},
+                    "max_value": None if high is None else {"Static": high},
                     "distribute_parent_value_to_children": distribute}},
                 "id": "", "on_change_formula": on_change, "title": name}}},
         "dataInputType": DATA_INPUT_TYPE_NUMBER,
@@ -468,10 +508,13 @@ def non_number_record(spec: dict, kind: str, column_id: str, visual_id: str, whe
     return record
 
 
-def formula_record(name: str, formula: str, column_id: str, visual_id: str) -> dict:
-    """The dataInput.json record of a formula column; `formula` already uses M_<id> references."""
+def formula_record(name: str, formula: str, column_id: str, visual_id: str, text: bool = False) -> dict:
+    """The dataInput.json record of a formula column; `formula` already uses M_<id> references.
+
+    A formula that returns text ("Understaffed") needs data_type Text: typed Number it showed #VALUE! in
+    every cell, typed Text it showed its labels (editor 2026-12-10)."""
     return {
-        "columnMeta": {"data_type": "Number", "description": "", "id": column_id, "label": name,
+        "columnMeta": {"data_type": "Text" if text else "Number", "description": "", "id": column_id, "label": name,
                        "measure_type": {"Formula": {"formula": formula}}},
         "dataInputType": DATA_INPUT_TYPE_NUMBER,
         "description": None,
@@ -515,13 +558,56 @@ def set_percent(state: dict, column_id: str, where: str) -> None:
 
 # ---------------------------------------------------------------- the whole request
 
+ONCE_TYPES = {"formula", "number", "text", "longtext"}
+VISUAL_FORMULA_BOUND = 20  # boundToFilterContext of the documented one-time (visual) formula column
+
+
+def make_once(record: dict, state: dict, column_id: str, where: str) -> None:
+    """Show the column once per row beside the grid, not under every column member: the record's
+    measure_type is wrapped in `VisualColumn` and its column total is `None` (documented shape)."""
+    meta = record["columnMeta"]
+    meta["measure_type"] = {"VisualColumn": meta["measure_type"]}
+    if "Formula" in meta["measure_type"]["VisualColumn"]:
+        record["boundToFilterContext"] = VISUAL_FORMULA_BOUND
+    entry = ((state.get("aggregation_config") or {}).get("measure_aggregation") or {}).get(column_id)
+    if isinstance(entry, dict):
+        entry["column"] = "None"
+
+
+def _plan_ids(columns: list[dict], requests: list, new_id: Callable[[], str]) -> list[str]:
+    """One new id per request, in request order, none equal to a grid column's or each other."""
+    known = {c["id"] for c in columns}
+    planned = []
+    for _ in requests:
+        column_id = new_id()
+        while column_id in known:
+            column_id = new_id()
+        known.add(column_id)
+        planned.append(column_id)
+    return planned
+
+
+def _ahead(requests: list, planned: list[str], i: int) -> dict[str, str]:
+    """{lower header: id} of the formula and Number input columns listed after request i."""
+    out = {}
+    for request, column_id in zip(requests[i + 1:], planned[i + 1:]):
+        if not isinstance(request, dict) or not isinstance(request.get("name"), str):
+            continue
+        number_input = request.get("type") == "input" and request.get("kind", "number") == "number"
+        if request.get("type") == "formula" or number_input:
+            out.setdefault(request["name"].strip().lower(), column_id)
+    return out
+
+
 def add_columns(props: dict, data_input: dict, requests: Any, visual_id: str,
                 new_id: Callable[[], str] = new_column_id,
-                sources: Callable[[dict, dict, str], dict] | None = None) -> tuple[dict, dict, list[dict]]:
+                sources: Callable[[dict, dict, str], dict] | None = None,
+                attributes: dict[str, list[str]] | None = None) -> tuple[dict, dict, list[dict]]:
     """Return (properties, dataInput, report) with the requested columns appended, in request order.
 
     `sources(request, props, where)` resolves a fromSheet request to its source grid column
-    (plan_planning passes one that sees the whole definition).
+    (plan_planning passes one that sees the whole definition). `attributes` are the grid's
+    registered row attributes for `[attr:Name]` references.
     """
     if not isinstance(requests, list) or not requests:
         raise ChartSpecError("'columns' must be a non-empty list of input or formula columns")
@@ -530,6 +616,7 @@ def add_columns(props: dict, data_input: dict, requests: Any, visual_id: str,
     columns = grid_columns(props, data_input)
     if not columns:
         raise ChartSpecError("the grid has no columns yet; fill it with plan_planning.py add-grid first")
+    planned = _plan_ids(columns, requests, new_id)
     report = []
     for i, request in enumerate(requests):
         where = f"column {i + 1}"
@@ -542,6 +629,11 @@ def add_columns(props: dict, data_input: dict, requests: Any, visual_id: str,
         if extra:
             raise ChartSpecError(f"{where}: unknown keys {sorted(extra)} for a {kind} column; "
                                  f"allowed: {sorted(COLUMN_KEYS[kind])}")
+        once = request.get("once", False)
+        if not isinstance(once, bool):
+            raise ChartSpecError(f"{where}: 'once' must be true or false")
+        if once and "anchor" in request:
+            raise ChartSpecError(f"{where}: a column shown once per row can't also be anchored to parent rows")
         name = request.get("name")
         if not isinstance(name, str) or not name.strip():
             raise ChartSpecError(f"{where}: 'name' must be a non-empty string")
@@ -549,9 +641,7 @@ def add_columns(props: dict, data_input: dict, requests: Any, visual_id: str,
         if any(str(c["label"]).strip().lower() == name.lower() for c in columns):
             raise ChartSpecError(f"{where}: the grid already has a column named {name!r}")
         known = {c["id"] for c in columns}
-        column_id = new_id()
-        while column_id in known:
-            column_id = new_id()
+        column_id = planned[i]
         rule, percent, extras = "Sum", False, {}
         if kind == "fromSheet":
             if sources is None:
@@ -567,11 +657,17 @@ def add_columns(props: dict, data_input: dict, requests: Any, visual_id: str,
             record = non_number_record({**request, "name": name}, input_type, column_id, visual_id, where)
             data_input.setdefault("columns", []).append(record)
             register(state, column_id, name, "DataInput", columns, None)
+            if once:
+                make_once(record, state, column_id, where)
             value = INPUT_KINDS[input_type][2]
-            columns.append({"id": column_id, "label": name, "kind": "DataInput", "valueType": value})
+            columns.append({"id": column_id, "label": name, "kind": "VisualColumn" if once else "DataInput",
+                            "valueType": value})
             entry = {"name": name, "id": column_id, "type": kind, "kind": input_type,
                      "verified": "saved exactly on a probe Plan; not yet checked in the editor"}
-            body = record["columnMeta"]["measure_type"]["DataInput"]["column_type"][value]
+            if once:
+                entry.update(once=True, verified=ONCE_STATUS)
+            body = record["columnMeta"]["measure_type"]
+            body = (body.get("VisualColumn") or body)["DataInput"]["column_type"][value]
             if input_type in ("select", "multiselect"):
                 entry["options"] = [o["display_name"] for o in body["options_source"]["Static"]]
                 entry["default"] = (body["default_value"] or {}).get("Static", {}).get("display_name")
@@ -580,21 +676,26 @@ def add_columns(props: dict, data_input: dict, requests: Any, visual_id: str,
             report.append(entry)
             continue
         if kind == "input":
-            record = input_record({**request, "name": name}, column_id, visual_id, where, columns)
+            record = input_record({**request, "name": name}, column_id, visual_id, where, columns, attributes)
             rule, percent = input_options(request, where)
             measure_kind = "DataInput"
         elif kind == "forecast":
             record, extras = plan_grid_advanced.forecast_record(
                 {**request, "name": name}, columns, column_id, visual_id, state, where,
-                resolve=lambda text, w: resolve_formula(text, columns, w, parameters=grid_parameters(state)))
+                resolve=lambda text, w: resolve_formula(text, columns, w, parameters=grid_parameters(state),
+                                                        attributes=attributes))
             measure_kind = "Forecast"
         else:
             formula = resolve_formula(request.get("formula"), columns, where, own=(name, column_id),
-                                      parameters=grid_parameters(state))
+                                      parameters=grid_parameters(state), ahead=_ahead(requests, planned, i),
+                                      attributes=attributes)
             if TIME_FORMULA.search(formula):
                 require_period_axis(state, where,
                                     plan_grid_advanced.explicit_levels(request.get("columnTimeLevels"), where))
-            record = formula_record(name, formula, column_id, visual_id)
+            returns = request.get("returns", "number")
+            if returns not in ("number", "text"):
+                raise ChartSpecError(f"{where}: 'returns' must be 'number' or 'text'; got {returns!r}")
+            record = formula_record(name, formula, column_id, visual_id, text=returns == "text")
             measure_kind = "Formula"
         data_input.setdefault("columns", []).append(record)
         anchor = None
@@ -606,13 +707,17 @@ def add_columns(props: dict, data_input: dict, requests: Any, visual_id: str,
             state["manage_measures"][-1]["anchor_config"] = anchor
         if percent:
             set_percent(state, column_id, where)
-        columns.append({"id": column_id, "label": name, "kind": measure_kind, "valueType": "Number"})
+        if once:
+            make_once(record, state, column_id, where)
+        columns.append({"id": column_id, "label": name, "kind": "VisualColumn" if once else measure_kind,
+                        "valueType": "Number"})
         entry = {"name": name, "id": column_id, "type": kind}
         if kind == "input":
             entry["total"] = "average" if rule == "AverageLeaf" else "sum"
             if percent:
                 entry["format"] = "percent"
-            body = record["columnMeta"]["measure_type"]["DataInput"]
+            body = record["columnMeta"]["measure_type"]
+            body = (body.get("VisualColumn") or body)["DataInput"]
             if isinstance(body["allow_input"], dict):
                 entry["editableWhen"] = body["allow_input"]["BasedOnFormula"]
             if body["on_change_formula"]:
@@ -621,9 +726,30 @@ def add_columns(props: dict, data_input: dict, requests: Any, visual_id: str,
                 entry["verified"] = "saved on a probe Plan; the editing behaviour was not checked"
         entry.update(extras)
         if kind == "formula":
-            entry["formula"] = record["columnMeta"]["measure_type"]["Formula"]["formula"]
+            body = record["columnMeta"]["measure_type"]
+            entry["formula"] = (body.get("VisualColumn") or body)["Formula"]["formula"]
+            if "Attr_" in entry["formula"]:
+                entry["verified"] = ATTRIBUTE_STATUS
+            if record["columnMeta"]["data_type"] == "Number" and TEXT_RESULT.search(entry["formula"]):
+                entry["note"] = ("this formula looks like it returns text; give \"returns\": \"text\" or every "
+                                 "cell shows #VALUE!")
+            later = [label for label, ident in _ahead(requests, planned, i).items() if f"M_{ident}" in entry["formula"]]
+            if later:
+                entry["readsPrevious"] = later
+                entry.setdefault("verified", PAIR_STATUS)
+        if once:
+            entry.update(once=True, verified=ONCE_STATUS)
         report.append(entry)
     return props, data_input, report
+
+
+# An IF branch that is a text literal: IF(x, "Over", ...) or IF(x, 1, "Over").
+TEXT_RESULT = re.compile(r'\bIF\s*\((?:[^(),]|\([^()]*\))*,\s*"[^"]*"\s*[,)]')
+ONCE_STATUS = "built from documented shapes; not yet saved through the API or checked in the editor"
+ATTRIBUTE_STATUS = ("the Attr_ token saved on a probe Plan but returned 0 without a saved view; the view is "
+                    "built from documented shapes and not yet checked in the editor")
+PAIR_STATUS = ("built from documented shapes; a pair of columns reading each other's previous period is not yet "
+               "saved through the API or checked in the editor")
 
 
 def non_number_problems(record: dict, value: str) -> list[str]:
@@ -632,7 +758,8 @@ def non_number_problems(record: dict, value: str) -> list[str]:
     code = record.get("dataInputType")
     if code is not None and code != NON_NUMBER_TYPES[value]:
         problems.append(f"is a {value} input with dataInputType {code!r}, expected {NON_NUMBER_TYPES[value]}")
-    body = record["columnMeta"]["measure_type"]["DataInput"]["column_type"][value]
+    measure_type = record["columnMeta"]["measure_type"]
+    body = (measure_type.get("VisualColumn") or measure_type)["DataInput"]["column_type"][value]
     if not isinstance(body, dict):
         return problems + [f"{value} settings are not an object"]
     if value in ("SingleSelect", "MultiSelect"):
@@ -665,6 +792,7 @@ def check_columns(state: dict, data_input: dict | None, where: str) -> list[str]
     all_ids = {str(r.get("measureGuid")) for r in records}
     managed = {str(m.get("id")) for m in state.get("manage_measures", [])}
     measures = (state.get("aggregation_config") or {}).get("measure_aggregation") or {}
+    formulas: dict[str, str] = {}
     for record in records:
         measure_type = (record.get("columnMeta") or {}).get("measure_type") or {}
         kind = next(iter(measure_type), None)
@@ -672,6 +800,13 @@ def check_columns(state: dict, data_input: dict | None, where: str) -> list[str]
             continue
         ident = str(record.get("measureGuid"))
         label = record.get("name")
+        visual = kind == "VisualColumn"
+        if visual:
+            inner = measure_type["VisualColumn"]
+            if not isinstance(inner, dict) or len(inner) != 1 or next(iter(inner)) not in ("Formula", "DataInput"):
+                problems.append(f"{where}: column {label!r} VisualColumn must hold one Formula or DataInput")
+                continue
+            measure_type, kind = inner, next(iter(inner))
         if str((record.get("columnMeta") or {}).get("id")) != ident:
             problems.append(f"{where}: column {label!r} columnMeta.id differs from its measureGuid")
         if ident not in managed:
@@ -685,11 +820,14 @@ def check_columns(state: dict, data_input: dict | None, where: str) -> list[str]
             if missing:
                 problems.append(f"{where}: formula {label!r} refers to M_{missing[0]}, which is not a column")
             problems += [f"{where}: formula {label!r} {p}" for p in self_reference_problems(formula, ident)]
-            # register() writes Formula on both axes; either one otherwise gives wrong totals.
-            for axis in ("row", "column"):
+            formulas[ident] = formula
+            # register() writes Formula on both axes; `format` aggregation may set Sum etc. instead. A column shown
+            # once per row (VisualColumn) has no column total, so only its row axis is checked.
+            for axis in (("row",) if visual else ("row", "column")):
                 found = (measures.get(ident) or {}).get(axis)
-                if found != "Formula":
-                    problems.append(f"{where}: formula {label!r} has {axis} aggregation {found!r}, expected 'Formula'")
+                if found != "Formula" and found not in TOTAL_METHODS:
+                    problems.append(f"{where}: formula {label!r} has {axis} aggregation {found!r}, expected "
+                                    f"'Formula' or one of {list(TOTAL_METHODS)}")
             problems += [f"{where}: formula {label!r}: {p}" for p in equality_problems(formula)]
         elif kind == "DataInput":
             body = measure_type["DataInput"] if isinstance(measure_type["DataInput"], dict) else {}
@@ -711,7 +849,8 @@ def check_columns(state: dict, data_input: dict | None, where: str) -> list[str]
                 problems += [f"{where}: input {label!r} {what}: {p}" for p in equality_problems(text)]
             number = ((measure_type["DataInput"].get("column_type") or {}).get("Number")) or {}
             bounds = [(number.get(k) or {}).get("Static") for k in ("min_value", "default_value", "max_value")]
-            if None not in bounds and not bounds[0] <= bounds[1] <= bounds[2]:
+            known = [b for b in bounds if b is not None]
+            if known != sorted(known):
                 problems.append(f"{where}: input {label!r} needs min <= default <= max, got {bounds}")
             value = value_type(record)
             if value != "Number":  # no totals entry for other kinds; only the kinds this skill writes are shaped
@@ -720,7 +859,95 @@ def check_columns(state: dict, data_input: dict | None, where: str) -> list[str]
                 continue
             if rule is None:
                 problems.append(f"{where}: input {label!r} has no aggregation_config entry")
-            elif rule not in INPUT_RULES or (measures.get(ident) or {}).get("column") != rule:
+            elif rule not in TOTAL_METHODS or (measures.get(ident) or {}).get("column") not in TOTAL_METHODS:
                 problems.append(f"{where}: input {label!r} has aggregation {measures.get(ident)!r}; expected "
-                                f"the same of {sorted(INPUT_RULES)} on row and column")
+                                f"one of {list(TOTAL_METHODS)} on row and on column")
+    problems += cycle_problems(formulas, {str(r.get("measureGuid")): r.get("name") for r in records}, where)
     return problems
+
+
+def _same_period(formula: str) -> set[str]:
+    """Column ids a formula reads in the same period (not as `.RELATIVE(-n)`)."""
+    return {ident for ident, end in _references(formula) if not SELF_PREVIOUS.match(formula, end)}
+
+
+def cycle_problems(formulas: dict[str, str], labels: dict[str, Any], where: str) -> list[str]:
+    """Formula columns that read each other in the same period (a loop). Reading another column's
+    previous period (`.RELATIVE(-n)`), as an opening balance reads the closing balance, is no loop."""
+    edges = {ident: {r for r in _same_period(text) if r in formulas and r != ident} for ident, text in formulas.items()}
+    problems, done, stack = [], set(), []
+
+    def visit(node: str) -> None:
+        if node in stack:
+            loop = stack[stack.index(node):]
+            names = " -> ".join(repr(labels.get(n, n)) for n in loop + [node])
+            problems.append(f"{where}: formulas read each other in the same period ({names}); one of them must "
+                            "read the other's previous period, [Name].RELATIVE(-1)")
+            return
+        if node in done:
+            return
+        stack.append(node)
+        for nxt in sorted(edges.get(node, ())):
+            visit(nxt)
+        stack.pop()
+        done.add(node)
+
+    for ident in sorted(edges):
+        visit(ident)
+    return problems
+
+
+# ---------------------------------------------------------------- formula text of existing columns
+
+def formula_slots(record: dict) -> list[tuple[str, dict, str]]:
+    """(what, container, key) of every formula text a column record holds: a formula column's formula,
+    an input's editable-when and on-change formulas, a Forecast's open/closed-period and edit formulas
+    (also inside a VisualColumn)."""
+    measure_type = (record.get("columnMeta") or {}).get("measure_type") or {}
+    if isinstance(measure_type.get("VisualColumn"), dict):
+        measure_type = measure_type["VisualColumn"]
+    slots: list[tuple[str, dict, str]] = []
+
+    def add(what: str, container: Any, key: str) -> None:
+        if isinstance(container, dict) and isinstance(container.get(key), str) and container[key].strip():
+            slots.append((what, container, key))
+    add("formula", measure_type.get("Formula"), "formula")
+    body = measure_type.get("DataInput")
+    if isinstance(body, dict):
+        add("editable-when formula", body.get("allow_input"), "BasedOnFormula")
+        add("on-change formula", body, "on_change_formula")
+    forecast = measure_type.get("Forecast")
+    if isinstance(forecast, dict):
+        open_method = ((forecast.get("open_period_config") or {}).get("method") or {})
+        add("open-period formula", open_method.get("DataInput") if isinstance(open_method, dict) else None, "Formula")
+        add("closed-period formula", (forecast.get("closed_period_config") or {}).get("method"), "Formula")
+        edit = forecast.get("edit_config")
+        if isinstance(edit, dict):
+            add("editable-when formula", edit.get("allow_input"), "BasedOnFormula")
+            add("on-change formula", edit, "on_change_formula")
+    return slots
+
+
+def formula_texts(records: list[dict]) -> list[str]:
+    return [container[key] for r in records for _, container, key in formula_slots(r)]
+
+
+def repair_records(records: list[dict]) -> list[dict]:
+    """Rewrite, in place, every comparing `=` as `==` in the formula texts of the records; `var x = ...`
+    declarations, `==`, `!=`, `<=`, `>=`, quoted text, `[labels]` and comments are kept. Returns one
+    change per rewritten text: {column, id, what, before, after, offsets}."""
+    changes = []
+    for record in records:
+        for what, container, key in formula_slots(record):
+            before = container[key]
+            problems = equality_problems(before)
+            if not problems:
+                continue
+            after = repair_equality(before)
+            if equality_problems(after):  # pragma: no cover  (repair_equality rewrites every flagged '=')
+                continue
+            container[key] = after
+            offsets = [int(re.search(r"offset (\d+)", p).group(1)) for p in problems]
+            changes.append({"column": record.get("name"), "id": str(record.get("measureGuid")), "what": what,
+                            "before": before, "after": after, "offsets": offsets})
+    return changes

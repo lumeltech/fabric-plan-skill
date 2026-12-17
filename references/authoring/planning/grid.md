@@ -18,8 +18,7 @@
 > and Values. It never changes a grid that already has fields, never adds input,
 > formula or Forecast columns itself (see Planning columns and Planning forecast
 > in the SKILL.md index), never sets totals or conditional formatting
-> itself (see Planning format in the SKILL.md index), never sets writeback
-> destinations, never renames or relabels a field, and never changes the model.
+> itself (see Planning format in the SKILL.md index), never renames or relabels a field, and never changes the model.
 >
 > **Permissions**: Update Definition needs read/write on the Plan and
 > `Item.ReadWrite.All`. `fields` uses Power BI Execute Queries: Read and Build on
@@ -49,7 +48,7 @@ A Planning sheet holds one Planning visual (`visualType: 80`, registered as
 |---|---|---|
 | `properties.json` | `pivotAssignments` (which field is in Rows, Columns, Values) and `visualState` (the grid's settings) | Yes |
 | `dataInput.json` | One `Native` record per value (`dataInputType: 6`) | Yes, once the grid has values |
-| `writeback.json` | Writeback destinations | Kept as `{"destinations": []}` |
+| An empty settings part | Nothing for this flow | Kept as returned (a new sheet gets the empty part) |
 
 The grid ties each field to an id in three places: its pivot assignment, a
 `visualState` entry (`rowDimensions`, `columnDimensions` or `manage_measures`)
@@ -69,7 +68,7 @@ model's field list and from assets captured from editor-built grids.
 > `visualState` only as an object and do not describe the ids. What this flow
 > writes matches grids built in the Planning editor and read back with Get
 > Definition. On save the service adds `customSource: true` to each value and
-> adds `connectedPlanning/infobridge.json` and `cube/cube.json` to the Plan; it
+> adds `connectedPlanning/infobridge.json` to the Plan; it
 > drops any `sheet.json` or `commentSettings.json` sent in an Update Definition,
 > so this flow never sends them.
 
@@ -81,7 +80,7 @@ network calls are `scripts/plan_chart.py getdef`, `fields` and `update`.
 | Command | Does |
 |---|---|
 | `add-grid --definition getdef.json --fields fields.json --spec grid.json --out body.json` | Checks every field against the model, fills the grid, writes the Update Definition body (every returned part, plus the grid's parts) and checks the result |
-| `check --definition <file>` | Checks every Planning grid in a Get Definition result or a body: ids, `manage_measures`, `dataInput.json` records, no measure in rows or columns, no writeback destination. Exit `1` on a problem |
+| `check --definition <file>` | Checks every Planning grid in a Get Definition result or a body: ids, `manage_measures`, `dataInput.json` records, no measure in rows or columns. Exit `1` on a problem |
 | `hash "Table[Column]" [--sum]` | Prints a field's grid id |
 
 ### Check a supplied grid before upload
@@ -126,6 +125,8 @@ When creating a new Plan for a grid, bind the known semantic model in the Create
 Plan definition (`plan_chart.py create --definition ...`). Then read that bound
 definition once, build the grid, and send one Update Definition. Do not create
 the Plan unbound and bind it in a separate update before adding the grid.
+A new app also gets its application defaults (Home, a dashboard per grid with
+a Page Navigator, Arial): see the Connected delivery reference.
 
 1. **Resolve the Plan.** Find the workspace and Plan by name or id; echo the
    Plan `displayName` and `id`.
@@ -153,7 +154,7 @@ the Plan unbound and bind it in a separate update before adding the grid.
 | Bucket | Takes | Saved as |
 |---|---|---|
 | `rows` (at least one) | Text, number or boolean columns | `columnType: "Column"`, `dataRoleType: "Grouping"`, a `rowDimensions` entry |
-| `columns` (optional) | The same, e.g. `Region` or a date table's `Year` column | `columnType: "Column"`, a `columnDimensions` entry |
+| `columns` (optional) | The same, e.g. `Region` or a date table's `Year` column; `"calendar"` for a Forecast's Year > Quarter > Month (forecast.md) | `columnType: "Column"`, a `columnDimensions` entry |
 | `values` (at least one) | Model measures, or numeric columns summed | `dataRoleType: "Measure"`, a `manage_measures` entry, a `Native` record |
 
 - **A measure goes only in values.** It is never re-aggregated: no
@@ -196,7 +197,7 @@ when the sheet opens; do not quote values.
 | Symptom | Fix |
 |---|---|
 | `is not in model ...; did you mean` | Use the suggested name, or ask which field was meant |
-| `is a measure; a measure goes in 'values'` | Move it to values, or use a column in rows |
+| `is a measure; a measure goes in 'values'` | Move it to values, or use a column in rows; for values down the rows, use measures in rows (Planning layout) |
 | `must be numeric` | Use a model measure for that value, or move the column to rows or columns |
 | `only 'sum' is supported` | Use a model measure that does the other aggregation |
 | `is a date column` | Use a plain column of a date table, or say the model has none |
@@ -229,8 +230,8 @@ when the sheet opens; do not quote values.
 ### Avoid
 
 - **Hand-written `properties.json`, `visualState`, ids or `dataInput.json`.**
-- **Writeback destinations, labels,** or a change to a grid that has fields: say
-  they are not supported yet and stop. Columns are a separate step (`add-column`).
+- **Labels** or a change to a grid that has fields: say they are not supported
+  yet and stop. Columns (`add-column`) are a separate step.
 - **Sending `sheet.json` or `commentSettings.json`.** The service drops them.
 - **Quoting grid values.** This flow writes the layout, not data.
 
@@ -261,14 +262,16 @@ shows as `Sum of Profit`; `Cost` is a measure.
 
 **Prompt:** "Put Total Sales Amount in the rows of `Planning 1`."
 
-**Flow:** `fields` shows it is a measure. Do not write. Say a measure can only
-be a value, and ask which column should be in rows.
+**Flow:** `fields` shows it is a measure. Do not put it in rows. Say a measure
+is a value; if the user wants the values listed down the rows, fill the grid
+with it in values, then show measures in rows (Planning layout in the SKILL.md
+index). Otherwise ask which column should be in rows.
 
 ### Example 4: out of scope
 
-**Prompt:** "Add a Budget input column to `Planning 1` and write it back to my
+**Prompt:** "Add a Budget input column to `Planning 1` and copy it into my
 warehouse."
 
-**Flow:** writeback destinations are not supported by this skill. Send nothing;
-say so, and offer to add the Budget input column alone (Planning columns in the
-SKILL.md index).
+**Flow:** add the Budget input column (Planning columns in the SKILL.md index).
+Copying inputs into a warehouse is not supported: say so; never create a
+connection or table.

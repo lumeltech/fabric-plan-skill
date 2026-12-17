@@ -19,8 +19,8 @@
 > sets only whether Plan users may add, update and delete rows. It never creates,
 > alters or drops a table, never reads or writes rows itself, and never sets up
 > automations, approvals, user-specific row access or arbitrary column formats.
-> Lookups, deferred sheets and partial form configuration follow the PowerTable
-> extensions reference in SKILL.md. It
+> Lookups (chains and repair), source-label repair, deferred sheets and partial
+> form configuration follow the PowerTable extensions reference in SKILL.md. It
 > does not import from files, templates or semantic models (no public route was
 > verified). To make a new table, the SQL database's own tools (the `sqldb-cli`
 > skill) create it first; then this flow binds it.
@@ -151,6 +151,9 @@ this means all users with access to this PowerTable, not a row-filtering policy.
 New delete access uses hard deletion. Echo these effects before Update Definition.
 To repair enabled actions missing audiences, explicitly request that repair and
 give `{"sheet": "Employees"}` without `rows`. Do not repair access incidentally.
+Seen live (December 2026): an update sent with an enabled action's audience
+removed came back with All users restored by the service, so `access` then had
+nothing to repair; the repair matters for Plans saved by other tools.
 Specific users, groups and custom row filters are not authored here.
 
 The command reports `out: null` if nothing changes: do not upload an old body.
@@ -159,6 +162,10 @@ enabled access exposed **Insert Row** and editable cells; saving a database row
 was not part of that check. The command itself sends no SQL or row writes.
 
 ## Verify with a readback
+
+Before the update of an existing PowerTable sheet, run `check --definition
+body.json --base getdef.json`: it fails when the body would change or drop the
+saved automations, approvals or forms.
 
 Run `getdef` again (once, to `readback.json`), then `python3
 <skill>/scripts/plan_powertable.py check --definition readback.json`. Confirm:
@@ -253,3 +260,15 @@ nothing until the user picks.
 
 **Flow:** `tables` reports the rowversion column as not verified. Send nothing; say
 which columns block it.
+
+### Example 7: nobody can add rows
+
+**Prompt:** "Row access on Employees shows nobody for Insert even though adding
+is on. Fix it."
+
+**Flow:** this is the explicit repair request. `getdef`; `access` with
+`{"sheet": "Employees"}` and no `rows`; it adds All users only to enabled
+actions with no audience and leaves every other setting. Echo that All users
+means everyone with access to the sheet, not row-level security; `check
+--base`; one update; readback; `check`. `out: null` means nothing was missing:
+send nothing.

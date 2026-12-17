@@ -14,13 +14,15 @@ Everything here lives in the grid visual's `properties.json`, mostly under `visu
   All (no filter, null bounds); rendered as "is (All)".
 - leaf key ("In key"): `dimension_id_mapping` keeps the leaf row's chosen key column and
   turns ancestors off (`Skip`), with a lookup descriptor per grid field plus the key.
+  `keys` does the same for several row fields at once (Market -> MarketID and SKU -> ProductID),
+  with optional `skip`; a probe (December 2026) saved two ID keys exactly as sent.
 - header height (`chartCustomTitle.customTitleHeight` and `customTitle.containerMeta.height`)
   and the row/column hierarchy icon style (`tableState.expandCollapseIcon`,
   `columnExpandCollapseIcon`).
 
 New rules are built from `assets/planning/cf-rule.json`, the rule the probe saved with its
-measure ids and names blanked. Rules are only appended: existing rules are never changed or
-removed. Standard library only.
+measure ids and names blanked. Rules are appended here; plan_grid_cf.py repairs, changes,
+reorders and deletes existing rules. Standard library only.
 """
 
 from __future__ import annotations
@@ -269,7 +271,7 @@ def append_rules(props: dict, data_input: dict | None, requests: Any, template: 
     if any(state.get(store) is not None for store in STORES) and sorted(map(str, names["cfProps"])) != \
             sorted(map(str, names["jet_cfProps"])):
         raise ChartSpecError("the grid's cfProps and jet_cfProps hold different rules; rules are not added to a "
-                             "grid whose two rule stores disagree")
+                             "grid whose two rule stores disagree (add \"ruleRepair\": true first)")
     columns = _numeric_columns(props, data_input)
     if not columns:
         raise ChartSpecError("the grid has no columns yet; fill it with plan_planning.py add-grid first")
@@ -283,9 +285,12 @@ def append_rules(props: dict, data_input: dict | None, requests: Any, template: 
         rule = build_rule(request, columns, row_dimension, template, where, new_id)
         key = rule["displayName"].lower()
         if key in taken:
-            raise ChartSpecError(f"{where}: the grid already has a rule named {rule['displayName']!r}; existing "
-                                 "rules are never changed, so pick another name")
+            raise ChartSpecError(f"{where}: the grid already has a rule named {rule['displayName']!r}; pick "
+                                 "another name, or change that rule with 'ruleEdits'")
         taken.add(key)
+        used = {str(n) for store in STORES for n in names[store]} | {r["name"] for r in built}
+        while rule["name"] in used:  # a rule's id must be unique in its store (check refuses repeats)
+            rule["name"] = f"{rule['highlightedMeasure']}{new_id()}"
         built.append(rule)
         condition = rule["conditions"][0]
         report.append({"name": rule["displayName"], "id": rule["name"], "column": rule["highlightedMeasureName"],
@@ -381,9 +386,11 @@ def set_icons(state: dict, value: Any) -> dict:
 
 
 def set_header(state: dict, header: Any) -> dict:
-    """The saved header height, in both places the probe set it. Text is never measured or changed."""
+    """The saved header height, in all four places (outer, container, element height and layout rows).
+    Text is not changed; {"fit": true} (plan_grid_display.fit_header) measures it instead."""
     if not isinstance(header, dict) or set(header) != HEADER_KEYS:
-        raise ChartSpecError("'header' must be {\"height\": <pixels>}; header text and styles are not changed here")
+        raise ChartSpecError("'header' must be {\"height\": <pixels>} or {\"fit\": true}; header text is set "
+                             "with 'headerText'")
     height = header["height"]
     if type(height) is not int or height % 10 or not 30 <= height <= 400:
         raise ChartSpecError(f"'header' height must be a whole number of pixels from 30 to 400 in steps of 10 "
@@ -392,9 +399,9 @@ def set_header(state: dict, header: Any) -> dict:
     meta = (title.get("customTitle") or {}).get("containerMeta") if isinstance(title, dict) else None
     if not isinstance(meta, dict):
         raise ChartSpecError("'header': the grid has no saved header (chartCustomTitle.customTitle.containerMeta)")
+    import plan_grid_display  # lazy: it imports this module
     before = title.get("customTitleHeight", meta.get("height"))
-    title["customTitleHeight"] = height
-    meta["height"] = height
+    plan_grid_display.sync_heights(title, title["customTitle"], height, strict=False)
     return {"from": before, "to": height,
             "warning": "the height is not fitted to the text: a header shorter than its text clips the second "
                        "line, a taller one leaves a gap above the grid"}
@@ -453,16 +460,16 @@ def _table_of(field_id: str) -> str:
     return field_id[:field_id.rindex("[")] if "[" in field_id else ""
 
 
-def _row_field(rows: list[dict], ref: Any, key: str) -> dict:
+def _row_field(rows: list[dict], ref: Any, key: str, owner: str = "'leafKey'") -> dict:
     if not isinstance(ref, str) or not ref.strip():
-        raise ChartSpecError(f"'leafKey' {key}: give a row field as Table[Column] or a column name")
+        raise ChartSpecError(f"{owner} {key}: give a row field as Table[Column] or a column name")
     ref = ref.strip()
     hits = [a for a in rows if ref.lower() in (str(a.get("id")).lower(), str(a.get("columnName")).lower())]
     names = [a.get("id") for a in rows]
     if not hits:
-        raise ChartSpecError(f"'leafKey' {key} {ref!r} is not in the grid's rows; rows are {names}")
+        raise ChartSpecError(f"{owner} {key} {ref!r} is not in the grid's rows; rows are {names}")
     if len(hits) > 1:
-        raise ChartSpecError(f"'leafKey' {key} {ref!r} names {len(hits)} rows; give it as Table[Column]")
+        raise ChartSpecError(f"{owner} {key} {ref!r} names {len(hits)} rows; give it as Table[Column]")
     return hits[0]
 
 
@@ -479,58 +486,52 @@ def _descriptor(a: dict) -> dict:
             "order": a.get("order"), "relationships": None, "source_type": a.get("sourceType")}
 
 
-def set_leaf_key(props: dict, request: Any, catalog: dict | None) -> dict:
-    """The leaf row keeps the user's key column; its same-table ancestors are left out of the key (Skip)."""
-    if not isinstance(request, dict) or set(request) != LEAF_KEY_KEYS:
-        raise ChartSpecError("'leafKey' must be {\"ancestors\": [...], \"leaf\": ..., \"key\": ...}; "
-                             "the key column is the user's choice and is never guessed")
-    if not isinstance(catalog, dict) or not isinstance(catalog.get("fields"), list):
-        raise ChartSpecError("'leafKey' needs --fields (the output of plan_chart.py fields) to check the key column")
-    p = props.setdefault("properties", {})
-    state = p.setdefault("visualState", {})
-    assignments = [a for a in p.get("pivotAssignments") or [] if a.get("bucketId") in DESCRIPTOR_BUCKETS]
-    rows = [a for a in assignments if a.get("bucketId") == "rows"]
-    leaf = _row_field(rows, request["leaf"], "leaf")
-    table = leaf.get("tableName") or _table_of(str(leaf.get("id")))
-    ancestors = request["ancestors"]
-    if not isinstance(ancestors, list) or not ancestors:
-        raise ChartSpecError("'leafKey' ancestors must be a non-empty list of the row fields above the leaf")
-    skipped = []
-    for ref in ancestors:
-        a = _row_field(rows, ref, "ancestor")
-        if a is leaf or a in skipped:
-            raise ChartSpecError(f"'leafKey' ancestor {a.get('id')!r} is repeated or is the leaf itself")
-        if (a.get("tableName") or _table_of(str(a.get("id")))) != table:
-            raise ChartSpecError(f"'leafKey' ancestor {a.get('id')!r} is not in the leaf's table {table!r}; "
-                                 "only same-table ancestors can leave the key")
-        if (a.get("order") or 0) >= (leaf.get("order") or 0):
-            raise ChartSpecError(f"'leafKey' ancestor {a.get('id')!r} is not above the leaf in the rows")
-        skipped.append(a)
-    key = request["key"]
-    if not isinstance(key, str) or not key.strip():
-        raise ChartSpecError("'leafKey' key must be the key column the user named, in the leaf's table")
-    key = key.strip()
+def _field_table(a: dict) -> str:
+    return a.get("tableName") or _table_of(str(a.get("id")))
+
+
+def _key_column(field: dict, ref: Any, catalog: dict, assignments: list[dict], label: str,
+                owner_table: str = "the field's table") -> tuple[str, dict]:
+    """(Table[Column] id, catalog field) of the key column the user named for one row field."""
+    table = _field_table(field)
+    if not isinstance(ref, str) or not ref.strip():
+        raise ChartSpecError(f"{label} must be the key column the user named, in {owner_table}")
+    key = ref.strip()
     if "[" in key and key.endswith("]"):
         if _table_of(key) != table:
-            raise ChartSpecError(f"'leafKey' key {key!r} is not in the leaf's table {table!r}")
+            raise ChartSpecError(f"{label} {key!r} is not in {owner_table} {table!r}")
         key = key[len(table) + 1:-1]
     hits = [f for f in catalog["fields"] if f.get("kind") == "column" and str(f.get("table")) == table
             and str(f.get("name")).lower() == key.lower()]
     if not hits:
-        raise ChartSpecError(f"'leafKey' key {key!r} is not a column of {table!r} in the model")
-    key_field = hits[0]
-    key_id = f"{table}[{key_field['name']}]"
+        raise ChartSpecError(f"{label} {key!r} is not a column of {table!r} in the model")
+    key_id = f"{table}[{hits[0]['name']}]"
     if any(str(a.get("id")) == key_id for a in assignments):
-        raise ChartSpecError(f"'leafKey' key {key_id} is already a field of the grid; name a column that is not")
-    if any(a.get("sourceType") != "PowerBI" for a in rows + [a for a in assignments if a.get("bucketId") == "columns"]):
-        raise ChartSpecError("'leafKey' needs every row and column field to come from the model")
+        raise ChartSpecError(f"{label} {key_id} is already a field of the grid; name a column that is not")
+    return key_id, hits[0]
+
+
+def _write_keys(props: dict, assignments: list[dict], keyed: list[tuple[dict, str, dict]], skipped: list[dict],
+                owner: str) -> tuple[dict, bool]:
+    """Write `dimension_id_mapping` for the keyed and skipped row fields; returns (mappings, changed).
+
+    The pivot holds one descriptor per grid field, then one per key column, deepest keyed row first.
+    Each key descriptor copies the deepest keyed row's descriptor (its order too) with the key
+    column's id, names and data type: the single-key shape the editor saves, and the two-key body a
+    probe saved exactly as sent (December 2026)."""
+    state = props.setdefault("properties", {}).setdefault("visualState", {})
+    axes = [a for a in assignments if a.get("bucketId") in ("rows", "columns")]
+    if any(a.get("sourceType") != "PowerBI" for a in axes):
+        raise ChartSpecError(f"{owner} needs every row and column field to come from the model")
     mappings = {str(a["id"]): {"Skip": {}} for a in skipped}
-    mappings[str(leaf["id"])] = {"ID": key_id}
+    for field, key_id, _ in keyed:
+        mappings[str(field["id"])] = {"ID": key_id}
     pivot = [_descriptor(a) for a in assignments]
-    key_descriptor = {**_descriptor(leaf), "id": key_id, "column_name": key_field["name"],
-                      "name": key_field["name"], "custom_name": None,
-                      "external_data_type": key_field.get("dataType"), "column_type": "Column"}
-    pivot.append(key_descriptor)
+    ordered = sorted(keyed, key=lambda k: -(k[0].get("order") or 0))
+    deepest = _descriptor(ordered[0][0])
+    for _, key_id, key_field in ordered:
+        pivot.append({**deepest, "id": key_id, "column_name": key_field["name"], "name": key_field["name"],
+                      "custom_name": None, "external_data_type": key_field.get("dataType"), "column_type": "Column"})
     existing = state.get("dimension_id_mapping")
     if existing is not None and not isinstance(existing, dict):
         raise ChartSpecError("the grid's saved dimension_id_mapping is not an object; it is not changed here")
@@ -539,7 +540,88 @@ def set_leaf_key(props: dict, request: Any, catalog: dict | None) -> dict:
         raise ChartSpecError(f"the grid already has key settings {old}; changing them would re-key values users "
                              "already typed, which is not supported")
     state["dimension_id_mapping"] = {"mappings": mappings, "pivot": pivot}
-    return {"leaf": leaf["id"], "key": key_id, "skipped": [a["id"] for a in skipped], "changed": old != mappings}
+    return mappings, old != mappings
+
+
+def _key_inputs(props: dict, catalog: dict | None, owner: str) -> tuple[list[dict], list[dict]]:
+    if not isinstance(catalog, dict) or not isinstance(catalog.get("fields"), list):
+        raise ChartSpecError(f"{owner} needs --fields (the output of plan_chart.py fields) to check the key column")
+    p = props.setdefault("properties", {})
+    p.setdefault("visualState", {})
+    assignments = [a for a in p.get("pivotAssignments") or [] if a.get("bucketId") in DESCRIPTOR_BUCKETS]
+    return assignments, [a for a in assignments if a.get("bucketId") == "rows"]
+
+
+def set_leaf_key(props: dict, request: Any, catalog: dict | None) -> dict:
+    """The leaf row keeps the user's key column; its same-table ancestors are left out of the key (Skip)."""
+    if not isinstance(request, dict) or set(request) != LEAF_KEY_KEYS:
+        raise ChartSpecError("'leafKey' must be {\"ancestors\": [...], \"leaf\": ..., \"key\": ...}; "
+                             "the key column is the user's choice and is never guessed")
+    assignments, rows = _key_inputs(props, catalog, "'leafKey'")
+    leaf = _row_field(rows, request["leaf"], "leaf")
+    table = _field_table(leaf)
+    ancestors = request["ancestors"]
+    if not isinstance(ancestors, list) or not ancestors:
+        raise ChartSpecError("'leafKey' ancestors must be a non-empty list of the row fields above the leaf")
+    skipped = []
+    for ref in ancestors:
+        a = _row_field(rows, ref, "ancestor")
+        if a is leaf or a in skipped:
+            raise ChartSpecError(f"'leafKey' ancestor {a.get('id')!r} is repeated or is the leaf itself")
+        if _field_table(a) != table:
+            raise ChartSpecError(f"'leafKey' ancestor {a.get('id')!r} is not in the leaf's table {table!r}; "
+                                 "only same-table ancestors can leave the key")
+        if (a.get("order") or 0) >= (leaf.get("order") or 0):
+            raise ChartSpecError(f"'leafKey' ancestor {a.get('id')!r} is not above the leaf in the rows")
+        skipped.append(a)
+    key_id, key_field = _key_column(leaf, request["key"], catalog, assignments, "'leafKey' key", "the leaf's table")
+    mappings, changed = _write_keys(props, assignments, [(leaf, key_id, key_field)], skipped, "'leafKey'")
+    return {"leaf": leaf["id"], "key": key_id, "skipped": [a["id"] for a in skipped], "changed": changed}
+
+
+def set_keys(props: dict, keys: Any, skip: Any, catalog: dict | None) -> dict:
+    """Key several row fields by the key columns the user named; `skip` leaves row fields out of the key.
+
+    `keys` is {row field: key column} (a column name of the field's own table or Table[Column]);
+    `skip` an optional list of row fields, each with a keyed row field of its table below it."""
+    if not isinstance(keys, dict) or not keys:
+        raise ChartSpecError("'keys' must be an object of row field to key column, such as {\"Market\": "
+                             "\"MarketID\", \"SKU\": \"ProductID\"}; the key columns are the user's choice and "
+                             "are never guessed")
+    assignments, rows = _key_inputs(props, catalog, "'keys'")
+    column_fields = [a for a in assignments if a.get("bucketId") == "columns"]
+    keyed: list[tuple[dict, str, dict]] = []
+    for ref, column in keys.items():
+        lowered = str(ref).strip().lower()
+        if any(lowered in (str(a.get("id")).lower(), str(a.get("columnName")).lower()) for a in column_fields):
+            raise ChartSpecError(f"'keys' field {ref!r} is a column field; only row fields take a key here")
+        field = _row_field(rows, ref, "field", "'keys'")
+        if any(field is k[0] for k in keyed):
+            raise ChartSpecError(f"'keys' field {field.get('id')!r} is listed twice")
+        key_id, key_field = _key_column(field, column, catalog, assignments, f"'keys' {field.get('id')} key")
+        clash = [k[0].get("id") for k in keyed if k[1] == key_id]
+        if clash:
+            raise ChartSpecError(f"'keys' {key_id} is the key of {clash[0]!r} and {field.get('id')!r}; give each "
+                                 "field its own key column")
+        keyed.append((field, key_id, key_field))
+    if skip is None:
+        skip = []
+    if not isinstance(skip, list):
+        raise ChartSpecError("'skip' must be a list of row fields left out of the key")
+    skipped: list[dict] = []
+    for ref in skip:
+        a = _row_field(rows, ref, "field", "'skip'")
+        if a in skipped or any(a is k[0] for k in keyed):
+            raise ChartSpecError(f"'skip' field {a.get('id')!r} is repeated or has a key in 'keys'")
+        below = [k for k in keyed if _field_table(k[0]) == _field_table(a)
+                 and (k[0].get("order") or 0) > (a.get("order") or 0)]
+        if not below:
+            raise ChartSpecError(f"'skip' field {a.get('id')!r} has no keyed row field of its table "
+                                 f"{_field_table(a)!r} below it; a field left out of the key needs one")
+        skipped.append(a)
+    mappings, changed = _write_keys(props, assignments, keyed, skipped, "'keys'")
+    return {"keys": {str(k[0]["id"]): k[1] for k in keyed}, "skipped": [a["id"] for a in skipped],
+            "changed": changed}
 
 
 def presentation_problems(props: dict, where: str) -> list[str]:
@@ -587,6 +669,14 @@ def _mapping_problems(p: dict, mapping: dict, where: str) -> list[str]:
     descriptors = {str(d.get("id")): d for d in mapping.get("pivot") or [] if isinstance(d, dict)}
     mappings = mapping["mappings"]
     kept_tables = {_table_of(f) for f, s in mappings.items() if isinstance(s, dict) and set(s) == {"ID"}}
+    owners: dict[str, list[str]] = {}
+    for field, strategy in mappings.items():
+        if isinstance(strategy, dict) and set(strategy) == {"ID"}:
+            owners.setdefault(str(strategy["ID"]), []).append(field)
+    for key, fields in owners.items():
+        if len(fields) > 1:
+            problems.append(f"{where}: dimension_id_mapping uses {key!r} as the key of {fields}; each field needs "
+                            "its own key column")
     for field, strategy in mappings.items():
         if field not in axes:
             problems.append(f"{where}: dimension_id_mapping maps {field!r}, which is not a row or column field")

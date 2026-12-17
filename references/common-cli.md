@@ -3,6 +3,18 @@
 This standalone reference supplies the authentication, discovery, and HTTP
 patterns needed by `plan-cli`.
 
+## Contents
+
+- [Tool selection](#tool-selection)
+- [Skill attribution](#skill-attribution)
+- [Acquire a Fabric token](#acquire-a-fabric-token)
+- [Discover a workspace](#discover-a-workspace)
+- [Discover a Plan](#discover-a-plan)
+- [Read a Plan definition](#read-a-plan-definition)
+- [Authoring flow](#authoring-flow)
+- [Long-running operations](#long-running-operations)
+- [HTTP JSON handling](#http-json-handling)
+
 ## Tool selection
 
 The Plan helpers use Python's standard library for REST calls and definition
@@ -97,8 +109,9 @@ Validate a local export without authenticating:
 python3 <skill>/scripts/plan_definition.py path/to/export.json
 ```
 
-See [HTTP JSON handling](http-json.md) and [Entities](entities.md) for the
-accepted envelope, compression, Base64, duplicate-path, and part-format rules.
+See the HTTP JSON handling and Entities references linked from the skill entry
+point for the accepted envelope, compression, Base64, duplicate-path, and
+part-format rules.
 
 ## Authoring flow
 

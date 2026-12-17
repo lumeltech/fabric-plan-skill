@@ -1,4 +1,4 @@
-<!-- Mode reference for the `plan-cli` skill. Loaded on demand from `SKILL.md` when the request adds page tabs (a Page Navigator) or a decomposition tree to a Plan's Intelligence sheet. -->
+<!-- Mode reference for the `plan-cli` skill. Loaded on demand from `SKILL.md` when the request adds page tabs (a Page Navigator) or a decomposition tree to a Plan's Intelligence sheet, or changes the colours or font of existing tabs. -->
 
 > **PRE-MUTATION REQUIREMENTS GATE (mandatory)**
 > Before the write, the request must identify the workspace, the Plan and the
@@ -26,6 +26,7 @@ holds only a navigator needs no `--fields`; a tree reads model fields, so run
 - [Spec](#spec)
 - [Placement](#placement)
 - [Brownfield](#brownfield)
+- [Restyle a tab navigator](#restyle-a-tab-navigator)
 - [Readback](#readback)
 - [Errors](#errors)
 - [Must / Prefer / Avoid](#must--prefer--avoid)
@@ -41,7 +42,8 @@ holds only a navigator needs no `--fields`; a tree reads model fields, so run
 | Decomposition tree: one measure, 1-6 column levels in drill order | Yes: `{"type": "DECOMPOSITION_TREE"}` |
 | Organization tree (parent-child hierarchy) | No, not supported yet: it saves but shows a flat list, without its parent links. Offer a decomposition tree or a table |
 | Move, resize or re-place an existing navigator or tree | Yes, with `plan_chart.py edit` |
-| Rename, restyle, change a navigator's pages or a tree's levels or measure | No. Offer to add a new one beside it |
+| New colours (normal and current-sheet tabs) or Arial on an existing tab navigator | Yes, with `plan_navtree.py style` (below) |
+| Rename tabs, hover/pressed looks, change a navigator's pages or a tree's levels or measure | No. Offer to add a new one beside it |
 
 ## Observed, not documented (December 2026)
 
@@ -120,7 +122,32 @@ and the user names no place, ask where it goes.
 `DECOMPOSITION_TREE` (an organization tree made in the editor as
 `ORGANIZATION_TREE`), with the tree's fields. `plan_chart.py edit` with `move`,
 `resize` or `place` changes only that visual's position and size; `title`, `type`,
-`style` and `field` are refused for both.
+`style` and `field` are refused for both (a navigator's look changes below).
+
+## Restyle a tab navigator
+
+`plan_navtree.py style` changes only `navigatorState.style` of an existing tab
+navigator (one the editor or this skill made): `default` sets the normal tabs and
+`active` the current sheet's tab, each with any of `fill`, `text`, `border` and
+`icon` as hex colours, merged into the saved `DEFAULT` and `ACTIVE` `shapeState`
+(`fill.fillColor`, `text.fontColor`, `border.color`, `icon.color`). `font:
+"Arial"` sets the tab text font (a navigator added by this skill is already Arial). Name the navigator with
+`navigator` (its id or layer title) when the sheet has several.
+
+```json
+{ "sheet": "Overview", "default": { "fill": "#F3F6FA", "text": "#1F2937", "border": "#C9D3E0" },
+  "active": { "fill": "#1F4E79", "text": "#FFFFFF" } }
+```
+
+```bash
+python3 <skill>/scripts/plan_navtree.py style --definition getdef.json --spec style.json --out body.json
+```
+
+One `plan_chart.py update`, a `getdef` readback and `plan_sheet.py check --body
+body.json --definition readback.json`. Status: saved; the tab renderer is the one
+already seen working. Refused: renaming tabs (`labels`, `rename`; a tab shows its
+sheet's name), button or bookmark types, pages, hover and pressed looks, and
+other fonts.
 
 ## Readback
 

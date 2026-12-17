@@ -113,7 +113,7 @@ Copy a saved native visual of the same type on this sheet:
 Positions use the sheet's saved unit (0-1 on a percentage canvas, pixels on a
 pixel one). An optional `fields` list uses the charts field spec (`bucket`,
 `table`, one of `column` or `measure`). The script refuses a template with extra
-data parts (a Matrix has `dataInput.json`) or configured writeback. With no
+data parts (a Matrix has `dataInput.json`) or configured destination settings. With no
 matching visual on the sheet, the copy is not possible: say so, and offer a
 `TABLE` or chart through the charts reference.
 

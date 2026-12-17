@@ -1,6 +1,6 @@
 ---
 name: plan-cli
-description: "Creates, renames and deletes Microsoft Fabric Plan items, sheets, grids; binds models. Reads and validates saved Microsoft Fabric Plan definitions. Summarizes or narrates Plan visuals from supplied values or a host visual-read tool as prose or raw JSON. Load before calling any Plan visual-read tool, even for partial or failed reads. Never writes a narrative back. Data: use fabriciq; reports: powerbi-report-cli."
+description: "Authors Microsoft Fabric Plans: model binding, Intelligence visuals, Planning grids, Home and PowerTables. Use for saved definitions and read-only visual narratives; load before visual reads. Model queries: fabriciq. Reports: powerbi-report-cli."
 ---
 
 > **Telemetry — MANDATORY.** Every `api.fabric.microsoft.com` call must carry
@@ -10,14 +10,14 @@ description: "Creates, renames and deletes Microsoft Fabric Plan items, sheets, 
 > **CRITICAL NOTES**
 > 1. Resolve workspace names by listing workspaces, then JMESPath filtering.
 > 2. Resolve Plan names by listing Plan items in that workspace, then JMESPath filtering.
+>    `scripts/plan_chart.py find --workspace-name <name> [--plan-name <name>]` does both, token in memory.
 
 # Microsoft Fabric Plan CLI
 
 Create, rename and delete Plan items; connect a semantic model to a Plan that has
 none; manage sheets; build Intelligence visuals and Planning grids from the bound
-model's fields; add PowerTable sheets on existing SQL tables; read saved Plan
-definitions; and narrate supplied or completed, authorized visual data. Writes are
-only those the Mode boundary rule lists. Missing native templates and runtime-only
+model's fields; add the Plan's native Home page; add PowerTable sheets on existing SQL tables; read saved Plan
+definitions; and narrate supplied or completed, authorized visual data. Missing native templates and runtime-only
 commands are capability gaps; any other unsupported change is unsupported in every mode.
 
 ## Prerequisite Knowledge
@@ -42,21 +42,21 @@ model to a Plan and reads its field list.
 |---|---|---|
 | `authoring` | Create, rename/re-describe, or delete a Plan item | [references/authoring.md](references/authoring.md) |
 | `authoring` | Connect, attach or bind a semantic model to a new Plan, or to a Plan that has none | [references/authoring/semantic-model.md](references/authoring/semantic-model.md) |
-| `authoring` | Add an empty Intelligence or Planning sheet to a Plan, rename a sheet, or delete a sheet (never the last one) | [references/authoring/sheets.md](references/authoring/sheets.md) |
-| `authoring` | Add a SQL-backed PowerTable, change row access, add a lookup or deferred sheet; form-definition candidates | [Table/access](references/authoring/powertable/table.md), [extensions and limits](references/authoring/powertable/features.md) |
-| `authoring` | Edit existing saved canvas settings, visual groups, pane placement or supported sheet metadata | [references/sheet-properties.md](references/sheet-properties.md) |
+| `authoring` | Add an empty Intelligence or Planning sheet to a Plan, rename a sheet, or delete a sheet (never the last one); add, replace or switch off the Plan's native Home (landing) page, which is not a sheet | [references/authoring/sheets.md](references/authoring/sheets.md); Home: [home.md](references/authoring/home.md) |
+| `authoring` | Add a SQL-backed PowerTable, change row access, add or repair lookups or source labels, a deferred sheet; form-definition candidates | [Table/access](references/authoring/powertable/table.md), [extensions and limits](references/authoring/powertable/features.md) |
+| `authoring` | Edit existing saved canvas settings, visual groups, pane placement or supported sheet metadata | [Sheet properties](references/sheet-properties.md) |
 | `authoring` | Create (dropdown, list, tile, radio) or configure a Super Filter (slicer); switch Facet/Hierarchy/Calendar/TreeMap/Numeric/Play Axis mode; edit its fields, search label, presets or formatting | Read [Super Filter modes, conditions and limits](references/authoring/intelligence/slicers.md) first; creation uses `plan_chart.py add`, existing mode/settings/field edits use `plan_editor.py`. Missing known native fields can be added; mode switches require `slicerMode` |
-| `authoring` | Add a chart (column, line, pie, KPI card and other picker types), a table, page tabs or a decomposition tree to an Intelligence sheet, or embed a Planning grid there | [references/authoring/intelligence/charts.md](references/authoring/intelligence/charts.md); grids: [embedded-grid.md](references/authoring/intelligence/embedded-grid.md); tabs, trees: [navigation-and-trees.md](references/authoring/intelligence/navigation-and-trees.md) |
-| `authoring` | Add a title, subtitle, callout or footer text box to an Intelligence sheet | [references/authoring/intelligence/text-box.md](references/authoring/intelligence/text-box.md), then [references/authoring/intelligence/charts.md](references/authoring/intelligence/charts.md) |
-| `authoring` | Change anything already on an Intelligence sheet: move, resize, re-place, retype or retitle a visual, change a Super Filter's header, style, field or mode, group visuals, copy a saved shape or Super Filter, or hide or reorder sheets (and add charts or Super Filters beside them) | [references/authoring/intelligence/brownfield.md](references/authoring/intelligence/brownfield.md) first; its routing table sends groups, copies, Super Filter modes and sheet order to [references/authoring/intelligence/brownfield-advanced.md](references/authoring/intelligence/brownfield-advanced.md) |
-| `authoring` | Put model fields (rows, columns, values) in the empty grid of a Planning sheet, or in a new Planning sheet | [references/authoring/planning/grid.md](references/authoring/planning/grid.md) |
-| `authoring` | Add a Number input (range, default, spread, totals, percent, editable-when, anchor), text or long text, select or multi-select, date, person or checkbox input, formula (prior period, moving window, year to date, roll-forward), Forecast or From Sheets (another grid's column) column to a Planning grid | [references/authoring/planning/data-input.md](references/authoring/planning/data-input.md), [forecast.md](references/authoring/planning/forecast.md) (grid.md first if empty) |
-| `authoring` | Only when a Blend is asked for: connect a Number input or formula to a same-axes grid | [Matched-grain Blend](references/authoring/planning/blend.md); no InfoBridge required |
+| `authoring` | Add a chart (column, line, pie, KPI card and other picker types), a table, page tabs (or restyle them) or a decomposition tree to an Intelligence sheet, or embed a Planning grid there (and hide its sheet); check or repair chart filter cards | [references/authoring/intelligence/charts.md](references/authoring/intelligence/charts.md); grids: [embedded-grid.md](references/authoring/intelligence/embedded-grid.md); tabs, trees: [navigation-and-trees.md](references/authoring/intelligence/navigation-and-trees.md); cards: [dashboard-filters.md](references/authoring/intelligence/dashboard-filters.md) |
+| `authoring` | Add a title, subtitle, callout or footer text box to an Intelligence sheet | [Text box](references/authoring/intelligence/text-box.md), then [Charts](references/authoring/intelligence/charts.md) |
+| `authoring` | Change anything already on an Intelligence sheet: move, resize, re-place, retype or retitle a visual, change a Super Filter's header, style, field or mode, group visuals, copy a saved shape or Super Filter, or hide or reorder sheets (and add charts or Super Filters beside them) | [Brownfield](references/authoring/intelligence/brownfield.md) first; its routing table sends groups, copies, Super Filter modes and sheet order to [Brownfield advanced](references/authoring/intelligence/brownfield-advanced.md) |
+| `authoring` | Put model fields (rows, columns, values) in the empty grid of a Planning sheet, or in a new Planning sheet | [Planning grid](references/authoring/planning/grid.md) |
+| `authoring` | Add a Number input (range, default, spread, totals, percent, editable-when, anchor), text or long text, select or multi-select, date, person or checkbox input, formula (prior period, moving window, year to date, roll-forward, opening/closing pair, row attribute), Forecast (subtotal entry spreads to open periods) or From Sheets (another grid's column) column to a Planning grid, or one shown once per row; repair saved formulas; move or review a Forecast | [Planning columns](references/authoring/planning/data-input.md), [forecast.md](references/authoring/planning/forecast.md), [formulas.md](references/authoring/planning/formulas.md) (grid.md first if empty) |
+| `authoring` | Only when a Blend is asked for: sum inputs or formulas from other grids into a grid, one rule per field | [Blend](references/authoring/planning/blend.md); no InfoBridge required |
 | `authoring` | Build an N-sheet connected plan, place it in a folder, enforce its years and verify every sheet | [Connected delivery](references/authoring/planning/connected-planning.md); Planning-value charts: [linked charts](references/authoring/intelligence/linked-charts.md) |
-| `authoring` | Set a Planning grid's totals, conditional formatting rules on model values (text or background colour, icon, bold), column styles, column expansion, measure filter cards, leaf key, Context, header height or icons | [references/authoring/planning/format.md](references/authoring/planning/format.md) |
-| `authoring` | Add a data input rule to a Planning grid (spread an input by another column, lock, min/max), or a page parameter (number, text, date, list) for formulas | [input-rules.md](references/authoring/planning/input-rules.md), [parameters.md](references/authoring/planning/parameters.md) |
-| `authoring` | Design a dashboard: four or more charts, or a designed Intelligence sheet, from an archetype layout | [references/authoring/intelligence/design.md](references/authoring/intelligence/design.md) (with the chosen archetype's [layout](references/authoring/intelligence/design/layouts.md), and a [playbook](references/authoring/intelligence/design/playbooks.md) only when the subject has one), then [references/authoring/intelligence/charts.md](references/authoring/intelligence/charts.md) |
-| `authoring` | Design a dashboard from a supplied screenshot, image or mockup | [references/authoring/intelligence/design.md](references/authoring/intelligence/design.md), then [Image reference](references/authoring/intelligence/design/image-reference.md) and [Charts](references/authoring/intelligence/charts.md) |
+| `authoring` | Set a Planning grid's totals, conditional formatting rules on model values (add, change, move, delete, re-sync), column styles, column expansion, measure filter cards, leaf key or ID keys on several row fields, Context or icons; column order, names, hiding, percent; header text and height, number scaling, fonts and sizes; total methods, measures in rows, measure groups; saved views (pivots) | [Planning format](references/authoring/planning/format.md); [layout.md](references/authoring/planning/layout.md); [display.md](references/authoring/planning/display.md); views: [pivot.md](references/authoring/planning/pivot.md) |
+| `authoring` | Add a data input rule to a Planning grid (spread an input by another column, lock, min/max), or a page parameter (number, text, date, list) for formulas; list or remove inserted rows (adding is declined), or add row templates | [input-rules.md](references/authoring/planning/input-rules.md), [parameters.md](references/authoring/planning/parameters.md), [parts.md](references/authoring/planning/parts.md) |
+| `authoring` | Design a dashboard: four or more charts, or a designed Intelligence sheet, from an archetype layout | [Design](references/authoring/intelligence/design.md) (with the chosen archetype's [layout](references/authoring/intelligence/design/layouts.md), and a [playbook](references/authoring/intelligence/design/playbooks.md) only when the subject has one), then [Charts](references/authoring/intelligence/charts.md) |
+| `authoring` | Design a dashboard from a supplied screenshot, image or mockup | [Design](references/authoring/intelligence/design.md), then [Image reference](references/authoring/intelligence/design/image-reference.md) and [Charts](references/authoring/intelligence/charts.md) |
 | `consumption` | Read a Plan definition or inspect saved configuration | [Read Plan definitions](#read-plan-definitions) |
 | `consumption` | Check a supplied or hand-edited Planning grid before upload (`authoring`: `repair` what it finds on a saved Plan) | [Planning grid](references/authoring/planning/grid.md) |
 | `consumption` | Narrate supplied values or authorized visual read results | [Narrative summaries](#narrative-summaries) |
@@ -75,10 +75,10 @@ proceed. A narrative or definition-read request never becomes a write, and an
 authoring request never deletes a visual live or changes a chart's fields or formatting
 outside documented native edits, a Planning grid's existing columns or any definition part
 other than the semantic-model binding, a sheet entry, a new chart or embedded grid, an existing
-visual's box, type or title through `plan_chart.py edit`, saved sheet properties through
-`plan_sheet.py edit`, groups, native copies, Super Filter modes or sheet order
-through `plan_editor.py`, an empty Planning grid's fields, new input, formula, Forecast and From Sheets columns
-through `plan_planning.py add-column`, matched-grain input/formula Blends through `plan_blend.py add`, Year scope through `plan_period.py set`, a grid's totals, new rules, new input rules, page parameters, Context and presentation through `format`, or a
+visual's box, type, title or text-box font through `plan_chart.py edit`, chart filter cards through `plan_chart.py filters`, tab colours through `plan_navtree.py style`, saved sheet properties through
+`plan_sheet.py edit`, hidden dashboard-owner sheets through `hide-owners`, groups, native copies, Super Filter modes or sheet order
+through `plan_editor.py`, an Everyone Home and its visibility through `plan_home.py`, an empty Planning grid's fields, new input, formula, Forecast and From Sheets columns
+through `plan_planning.py add-column`, saved formulas through `repair-formulas`, a Forecast's dates through `edit-forecast`, renamed From Sheets links through `review-forecast`, input/formula Blends through `plan_blend.py add`, `edit` and `remove`, Year scope through `plan_period.py set`, a grid's totals, new or edited rules, new input rules, page parameters, Context and presentation through `format`, saved views through `plan_planning.py pivot`, inserted-row removals and new row templates through `plan_planning_parts.py` (rows are never added), or a
 PowerTable configuration through documented `plan_powertable.py` commands, and never changes a SQL table or a model that is already bound.
 
 If the mode is ambiguous after reading this table, ask one short clarifying
@@ -115,8 +115,8 @@ is not completion.
   python3 <skill>/scripts/plan_definition.py "$EXPORT_PATH"
   ```
 
-  `<skill>` is this skill's own folder -- the directory that contains this
-  SKILL.md; use that absolute path and never search for the script. It
+  `<skill>` is this skill's own folder -- the directory that contains
+  this SKILL.md; use that absolute path and never search for the script. It
   validates every part and prints the Plan name, its semantic model binding,
   its sheets and visuals, and the sorted part paths. A direct read of the export file is also fine. Do not authenticate,
   refetch, run existence probes or search with `find`/globbing. If missing,
@@ -236,23 +236,23 @@ Right: { "source": "…" }
 |---|---|
 | Create, rename or delete a Plan item | `authoring` mode: public Create/Update/Delete Plan, with LRO handling on create and a readback |
 | Connect a semantic model to a new Plan, or to a Plan that has none | `authoring` mode: Create with a binding-only definition, or Update Definition on a Plan with no model; refuse if one is already bound; readback |
-| Add an empty Intelligence or Planning sheet to a Plan | `authoring` mode: Update Definition appending the sheet entry (and a Planning sheet's two visual parts) to a Get Definition result sent back unchanged; readback |
+| Add an empty Intelligence or Planning sheet to a Plan | `authoring` mode: `scripts/plan_sheet.py add` builds the body from a Get Definition result (every part sent back unchanged), one Update Definition; readback and `plan_sheet.py check` |
 | Rename a sheet, or delete one when the Plan has more than one | `authoring` mode: Update Definition changing one `displayName`, or dropping one entry and its `sheets/<id>/` parts, with every other part sent back unchanged; refuse to delete the last sheet; readback |
 | Edit existing saved sheet properties | `authoring` mode: `plan_sheet.py edit`, one `plan_chart.py update`, readback and `plan_sheet.py check`; property conditions live in the Sheet properties reference |
-| Group visuals, copy a saved native visual, switch a Super Filter's mode, hide or reorder sheets (brownfield advanced) | `authoring` mode: `plan_editor.py`, one `plan_chart.py update`, readback and `plan_sheet.py check`; groups, copies and modes need a sheet made in the editor; a hidden sheet can be shown again only in the editor |
+| Group visuals, copy a saved native visual, switch a Super Filter's mode, hide or reorder sheets (brownfield advanced); add or switch the native Home | `authoring` mode: `plan_editor.py` (Home: `plan_home.py set`/`show`, then its `check`; a Planning sheet shown on a dashboard: `plan_sheet.py hide-owners`), one `plan_chart.py update`, readback and `plan_sheet.py check`; groups, copies and modes need a sheet made in the editor; a hidden sheet can be shown again only in the editor |
 | Add charts, tables, text boxes, Super Filters (`SLICER` entries), page tabs, decomposition trees or an embedded Planning grid to an Intelligence sheet | `authoring` mode: read the bound model's fields (read-only), build the body with `scripts/plan_chart.py add --fields`, one Update Definition; readback |
-| Move, resize, retype or retitle visuals, or change a Super Filter's header, style or field, on an Intelligence sheet | `authoring` mode: `scripts/plan_chart.py visuals` to name them, `edit` to build the body (only those visuals change), one Update Definition; readback |
+| Move, resize, retype or retitle visuals, set a text box's font, change a Super Filter's header, style or field, repair chart filter cards or restyle tabs | `authoring` mode: `scripts/plan_chart.py visuals` to name them, `edit`, `filters` or `plan_navtree.py style` to build the body (only those visuals change), one Update Definition; readback |
 | Put model fields in an empty Planning grid, or a new Planning sheet | `authoring` mode: read the bound model's fields (read-only), build the body with `scripts/plan_planning.py add-grid`, one Update Definition; readback, `plan_planning.py check` and `check-values` |
-| Add input, formula, Forecast or From Sheets columns to a Planning grid | `authoring` mode: build the body with `scripts/plan_planning.py add-column` (after `add-grid` on an empty grid), one Update Definition; readback and `check` |
-| Add matched-grain input/formula Blends to another Planning grid | `authoring` mode: `plan_blend.py add`, one `plan_chart.py update`, readback and `plan_blend.py check` |
+| Add input, formula, Forecast or From Sheets columns to a Planning grid; repair saved formulas; move or review a Forecast | `authoring` mode: build the body with `scripts/plan_planning.py add-column` (after `add-grid` on an empty grid), `repair-formulas` or `review-forecast` (dry run, show it and end the turn; write only after a later yes, never on the request's "fix them") or `edit-forecast`, one Update Definition; readback and `check`. No date fields named for a Forecast: add-grid `"columns": "calendar"`. If the request names which measures to show, hide the others and order those with `format` `columns` in the same update (forecast.md) |
+| Add, edit or remove input/formula Blends; read InfoBridge | `authoring` mode: `plan_blend.py add`, `edit`/`remove` (dry run first; write after a later yes), one update, readback and `verify`; `plan_bridge.py` only reads |
 | Place a Plan in an existing workspace folder; enforce planning years; verify a connected artifact | `authoring` mode: `plan_location.py move` with location readback; `plan_period.py set`, one update/readback and period `check`; `plan_acceptance.py` checks the saved definition (sheet count, links, period) without network calls |
-| Set a Planning grid's totals or Context, append conditional formatting or input (distribute, lock, min/max) rules, or add page parameters | `authoring` mode: `scripts/plan_planning.py format`, one Update Definition; readback and `check`; existing rules are never changed |
+| Format a Planning grid (totals, total methods, measures in rows, measure groups, Context, columns, header, scaling, fonts; edit conditional formatting, append input rules; page parameters; saved views); list or remove inserted rows, or add row templates | `authoring` mode: `scripts/plan_planning.py format` (views: `pivot set`/`select`; rows and parts: `plan_planning_parts.py`), one Update Definition; readback and `check`; existing rules are never changed |
 | Add a PowerTable sheet showing an existing SQL table | `authoring` mode: `scripts/plan_powertable.py tables` and `connections` (read-only; the user picks the connection), `add`, one Update Definition; readback and `check` |
-| Change PowerTable access, add a SQL lookup, form-definition candidate or deferred sheet | `authoring` mode: `plan_powertable.py access`, `lookup`, `features` (forms only) or `shell`; honor the extension reference's verification limits; one update and readback |
+| Change PowerTable access, add or repair SQL lookups or source labels, a form-definition candidate or deferred sheet | `authoring` mode: `plan_powertable.py access`, `lookup`, `repair` (dry run, show it and end the turn; write after a later yes), `features` (forms only) or `shell`; `check --base` passes; one update and readback |
 | Read a supplied definition | Local read and decoding only |
 | Read a saved Plan definition | Public Get Definition and validated LRO polling/result retrieval if needed |
 | Narrate visual values | Supplied/completed authorized evidence; optional registered host reads only when current values are missing |
-| Save a narrative or visual data, delete a visual live, rebind a model, change a SQL table, or make any other change the Mode boundary rule does not list | None; unsupported in every mode |
+| Save a narrative or visual data, delete a visual live, change a chart's or KPI card's font or scope it to a grid's Context (it would show every member unscoped; build or check it in the Plan editor), give a role its own Home or put an image or logo on Home (offer a Home of text and sheet cards instead), rebind a model, change a SQL table, or make any other change the Mode boundary rule does not list | None; unsupported in every mode |
 
 ## Reference index
 
@@ -264,17 +264,17 @@ Open each reference directly from this index.
 |---|---|
 | Create, rename or delete a Plan item | [Authoring](references/authoring.md) |
 | Connect a semantic model to a Plan | [Semantic model](references/authoring/semantic-model.md) |
-| Add, rename or delete a sheet of a Plan | [Sheets](references/authoring/sheets.md) |
+| Add, rename or delete a sheet of a Plan; the Plan's native Home page | [Sheets](references/authoring/sheets.md); [Home](references/authoring/home.md) |
 | Add a PowerTable sheet showing an existing SQL table | [PowerTable](references/authoring/powertable/table.md) |
-| PowerTable lookups, deferred sheets and partial form configuration | [PowerTable extensions](references/authoring/powertable/features.md) |
+| PowerTable lookups and repair, deferred sheets and partial form configuration | [PowerTable extensions](references/authoring/powertable/features.md) |
 | Edit existing canvas, groups, panes or supported sheet metadata | [Sheet properties](references/sheet-properties.md) |
-| Worked authoring request examples | [Examples](references/examples.md) |
+| Worked authoring request examples; business recipes (sales targets, merit, expense budget, rolling forecast with quarterly review, currency risk outlook) | [Examples](references/examples.md) |
 
 ### Authoring: Intelligence sheets
 
 | Task | Reference |
 |---|---|
-| Add charts, tables, page tabs or decomposition trees to an Intelligence sheet; embed a Planning grid | [Charts](references/authoring/intelligence/charts.md); [Embedded grid](references/authoring/intelligence/embedded-grid.md); [Navigation and trees](references/authoring/intelligence/navigation-and-trees.md) |
+| Add charts, tables, page tabs or decomposition trees to an Intelligence sheet; embed a Planning grid; chart filter cards | [Charts](references/authoring/intelligence/charts.md); [Embedded grid](references/authoring/intelligence/embedded-grid.md); [Navigation and trees](references/authoring/intelligence/navigation-and-trees.md); [Dashboard filters](references/authoring/intelligence/dashboard-filters.md) |
 | Add titles, callouts and footers (text boxes) | [Text box](references/authoring/intelligence/text-box.md) |
 | Add Super Filters (slicers): dropdown, list, tile, radio | [Super Filters](references/authoring/intelligence/slicers.md) |
 | Move, resize, retype or retitle visuals already on a sheet, or change a Super Filter (brownfield) | [Brownfield](references/authoring/intelligence/brownfield.md) |
@@ -282,18 +282,19 @@ Open each reference directly from this index.
 | Lay out a dashboard from an archetype and post a Design Brief | [Design](references/authoring/intelligence/design.md) |
 | Regions of every dashboard layout (archetype variants) | [Design layouts](references/authoring/intelligence/design/layouts.md) |
 | Design new visuals from a supplied screenshot, mockup or measured image spec | [Image reference](references/authoring/intelligence/design/image-reference.md) |
-| Chart choice by question, subjects and business playbooks (plan vs actual, P&L, opex, forecast...) | [Design playbooks](references/authoring/intelligence/design/playbooks.md) |
+| Chart choice by question, subjects and business playbooks | [Design playbooks](references/authoring/intelligence/design/playbooks.md) |
 
 ### Authoring: Planning sheets
 
 | Task | Reference |
 |---|---|
 | Put model fields in rows, columns and values of a Planning grid | [Planning grid](references/authoring/planning/grid.md) |
-| Add input, formula (period formulas) and From Sheets columns; Forecast, editable-when or anchored inputs | [Planning columns](references/authoring/planning/data-input.md); [Planning forecast](references/authoring/planning/forecast.md) |
-| Blend a Number input or formula into a same-axes grid, only when asked | [Blend](references/authoring/planning/blend.md) |
+| Add input, formula and From Sheets columns; Forecast (calendar columns, review), editable-when or anchored inputs; attribute formulas, balance pairs, once-per-row columns, formula repair | [Planning columns](references/authoring/planning/data-input.md); [Planning forecast](references/authoring/planning/forecast.md); [Planning formulas](references/authoring/planning/formulas.md) |
+| Blend inputs or formulas into another grid (match, constant, byMeasure, repeat), only when asked | [Blend](references/authoring/planning/blend.md) |
+| Read or check InfoBridge (read-only) | [InfoBridge](references/authoring/planning/infobridge.md) |
 | Design exactly N connected sheets, place the Plan, enforce years and verify completion | [Connected delivery](references/authoring/planning/connected-planning.md) |
 | Assign Planning inputs/formulas or reusable Blends to new column charts | [Linked charts](references/authoring/intelligence/linked-charts.md) |
-| Set totals, conditional formatting, column expansion, measure cards, leaf key, Context, header or icons on a Planning grid | [Planning format](references/authoring/planning/format.md) |
+| Format a Planning grid: totals, conditional formatting, expansion, cards, keys, Context, header, icons, scaling, fonts; total methods, measure groups; saved views; inserted rows, templates | [Planning format](references/authoring/planning/format.md); [Planning layout](references/authoring/planning/layout.md); [Planning display](references/authoring/planning/display.md); [Planning views](references/authoring/planning/pivot.md); [Planning rows and parts](references/authoring/planning/parts.md) |
 
 ### Consumption
 
@@ -309,8 +310,7 @@ Open each reference directly from this index.
 
 ## Examples
 
-Authoring examples (create, bind, sheets, charts, Super Filters, grids, columns,
-format, PowerTable, delete): [references/examples.md](references/examples.md).
+Authoring examples: [references/examples.md](references/examples.md).
 
 | Request | Path |
 |---|---|
@@ -336,14 +336,17 @@ format, PowerTable, delete): [references/examples.md](references/examples.md).
   full path (`python3 <skill>/scripts/plan_chart.py ...`, `<skill>` = this skill's
   folder); never copy it or hide the path in a variable. Read a definition only
   with `getdef`: once before the write, once for the readback.
+- New app (a new Plan, or its first Planning grid): unless the user opts out, also turn on
+  Home with sheet cards, give each grid a "<sheet> Dashboard" embedding it, put a Page
+  Navigator on every dashboard and use Arial; then `plan_acceptance.py defaults` (Connected
+  delivery). On an existing app only offer missing defaults; never add unasked sheets.
 - Write only in `authoring` mode, to the exact resolved workspace and Plan, with a
   readback confirming the change. Confirm destructive or identity-bearing actions
   per [references/authoring.md](references/authoring.md)'s pre-mutation gate.
 - Do not change browser/editor state, guess missing context or invent values.
   Never ask the user to open the Plan and save sheets: links load without an editor save.
-  The only definition writes are those the Mode boundary rule lists, built by the
-  script Terminal operations names, from fields in the bound model (the model
-  binding only on a Plan that has none).
+  Definition writes: only the Mode boundary list, built by the script Terminal
+  operations names from the bound model's fields.
 
 ## Prefer
 
@@ -366,7 +369,6 @@ format, PowerTable, delete): [references/examples.md](references/examples.md).
 - Do not delete a visual live, add Intelligence visuals to a Planning sheet, write a
   visual's `visualState`, ids or `dataInput.json` by hand, create or change a SQL table,
   pick a connection for the user, delete a Plan's last sheet, or make any write the
-  Mode boundary rule does not list (other column kinds, different-grain blend mappings,
-  writeback destinations, unsupported or comment-panel sheet settings).
+  Mode boundary rule does not list.
 - Do not use a local Planning gateway, cloud proxy, state API, runtime initialization
   command or `visualState.aiState` to bypass a missing public-definition template.

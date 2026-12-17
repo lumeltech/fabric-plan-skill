@@ -41,8 +41,9 @@ November 2026; the published schema does not document `BI_TEXT` or visual type
 hand, and never use an `aiState` key: a text box saved that way stops the whole
 Plan from loading.
 
-Unsupported: editing or deleting an existing text box, text bound to a measure
-(dynamic text), links, lists, italic and other inline formatting.
+An existing text box can be restyled to Arial through `plan_chart.py edit`
+with `font`. Changing its text or deleting it is unsupported, as are text
+bound to a measure (dynamic text), links, lists, italic and other inline formatting.
 
 ## Spec
 
@@ -62,6 +63,7 @@ Unsupported: editing or deleting an existing text box, text bound to a measure
 | `style` | no | `title` (default), `callout` or `footer` |
 | `region` | yes, or `position` + `size` | Text boxes are never placed automatically |
 | `color` | no | Hex colour for the first line only, for example `#1F2937` |
+| `font` | no | `"Arial"` only: in a new app by default (Connected delivery reference, Application defaults), otherwise when the user asks; else the editor's font. An existing text box: `plan_chart.py edit` op `font` |
 | `title` | no | Layer name in the editor; defaults to `Text (<style>)` |
 
 Any other key (for example `fields`) is an error: text boxes have no data.

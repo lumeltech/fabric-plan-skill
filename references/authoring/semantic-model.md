@@ -124,8 +124,7 @@ Use the [Create Plan](https://learn.microsoft.com/en-us/rest/api/fabric/plan/ite
 operation with the optional `definition`, through the script. Save the JSON above
 (the whole `definition.json`, binding included) as `definition.json`, then run the
 command below. `create` sends only `definition.json`, so add a requested Intelligence
-sheet entry here, but never a Planning sheet: it needs its visual's `properties.json`
-and `writeback.json`. Add Planning sheets after the create, with the sheets flow
+sheet entry here, but never a Planning sheet: it needs its visual's parts. Add Planning sheets after the create, with the sheets flow
 (or `plan_planning.py add-grid` with `newSheet` for a filled grid).
 
 ```bash

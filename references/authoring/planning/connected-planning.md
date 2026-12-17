@@ -7,6 +7,7 @@ orchestrator. Use only the capabilities indexed in SKILL.md.
 ## Contents
 
 - [Plan before construction](#plan-before-construction)
+- [Application defaults (new apps)](#application-defaults-new-apps)
 - [Default layout](#default-layout)
 - [Links between sheets](#links-between-sheets)
 - [Build and save](#build-and-save)
@@ -47,6 +48,44 @@ drivers -> operational calculations -> financial summary -> forecast/management
 views as appropriate to the model. A source input/formula may feed several
 consumers. Do not add a cycle or disguise a copied value as a live connection.
 
+## Application defaults (new apps)
+
+A new app is a new Plan, or the first Planning grid added to a Plan that has
+none. Unless the user opts out ("no Home", "no dashboards", "keep the default
+font"), every new app gets, in the same build:
+
+| Default | Built with |
+|---|---|
+| Home on, with a title block and sheet cards | `plan_home.py set` (Home reference; the words come from the request, or offer a draft) |
+| One Intelligence "<sheet> Dashboard" per Planning grid, embedding it | `plan_chart.py add` with `newSheet` and a `PLANNING_GRID` item |
+| A Page Navigator on every dashboard (the new ones and any existing Intelligence sheet) | `{"type": "PAGE_NAVIGATOR", "region": [1, 1, 12, 1]}` in the same `add` (its tabs are Arial already) |
+| Arial | each grid: `format` `{"typography": {"font": "Arial"}}`; text boxes: `"font": "Arial"` in their `add` item. Charts and KPI cards keep their own font |
+
+Echo these defaults in the plan before the write, with the opt-out. Hiding
+the Planning sheets behind their dashboards (`plan_sheet.py hide-owners`) stays
+an offer: ask first, since only the editor can show them again.
+
+Then check with:
+
+```bash
+python3 <skill>/scripts/plan_acceptance.py defaults --definition readback.json [--skip home,dashboards,navigators,arial]
+```
+
+It reports Home (enabled, cards), each grid's dashboards, each dashboard's
+navigators and every grid, text box or navigator not in Arial. Each `missing`
+entry has the `fix` command; `--skip` names what the user opted out of. Exit 1
+while anything is missing. `--defaults` on the full acceptance check adds the
+same report.
+
+**Existing apps (brownfield).** Defaults are not applied to a Plan that
+already has Planning grids. Run `defaults` only to describe gaps, and offer
+them; never add a Home, dashboard or sheet the user did not ask for, and say
+so if a requested change needs a new sheet.
+
+Wrong: adding a Home and three dashboards while the user asked for one column.
+Right: add the column; "The Plan has no Home and Sales Plan has no dashboard.
+Add them?"
+
 ## Default layout
 
 Follow this pattern unless the user asks for another:
@@ -61,7 +100,7 @@ Follow this pattern unless the user asks for another:
   just to match an example.
 - **One Intelligence dashboard per stage**, named "<stage> Dashboard", that
   embeds that stage's grid (the Embedded grid reference) below a title text box,
-  a page navigator, Super Filters on the grid's row fields and charts whose
+  a Page Navigator, Super Filters on the grid's row fields and charts whose
   values link to that sheet's columns (the Linked charts reference). A linked
   chart can't read a Forecast or From Sheets column: link a formula column built
   on it (a variance), or add a native model chart of the actuals.
@@ -86,7 +125,7 @@ Choose the Columns from what the user asks, using fields that exist in the model
 | Monthly planning or a monthly forecast | Year > Quarter > Month (Year > Month when the model has no Quarter) |
 | Quarterly | Year > Quarter |
 | Yearly, or no time word for a non-forecast stage | Year |
-| A forecast with no grain stated | Ask, or use the finest grain the fact data has (`fields` shows the date grain) and say which |
+| A forecast with no date fields or grain stated | `add-grid` `"columns": "calendar"`: Year > Quarter > Month from the related calendar table (several calendars: ask once which) |
 
 Prefer separate fields (Year, Quarter, MonthName) over a combined YearMonth.
 For Month, prefer a numeric month (1-12): a text month name sorts
@@ -131,24 +170,27 @@ blend measure. Otherwise leave
 partial one.
 
 Other grain differences are not supported yet: if two stages need fields that
-are not a leading part of the source's, say so and offer a shared grain.
+are not a leading part of the source's, say so and offer a shared grain. A Blend
+with per-field rules (match, constant, byMeasure, repeat) is possible only when
+the user asks; see blend.md.
 
 ## Build and save
 
 Bind the existing model, then construct grids and columns using their normal
 helpers, sources before consumers. Follow the specific references in SKILL.md;
-never clone unrelated connections, schedules or writeback.
+never clone unrelated connections or schedules.
 
 **Build order** (each builder reads the previous one's body, so a full build is
 two updates):
 
-1. Planning sheets: `add-grid` and `add-column` for every stage, sources first.
-   Update, then readback and `plan_planning.py check`.
+1. Planning sheets: `add-grid`, `add-column` and the Arial `format` for every
+   stage, sources first. Update, then readback and `plan_planning.py check`.
 2. Dashboards: `plan_chart.py add` for each (navigator, title, Super Filters,
-   embedded grid, linked and native charts), chained body to body.
+   embedded grid, linked and native charts), chained body to body; then
+   `plan_home.py set` on that body (Home cards list the new sheets).
 3. `plan_period.py set` on that body (skips filters without Year).
 4. One update, readback, then `plan_sheet.py check`, `plan_planning.py check`,
-   `check-values` and `plan_period.py check`.
+   `check-values`, `plan_period.py check` and `plan_acceptance.py defaults`.
 
 Keep unknown parts unchanged. Before each update, reconcile the fresh definition
 with the baseline used for construction; stop on conflicting user edits. A
@@ -208,8 +250,15 @@ restrictions. **Sheets that read another sheet get the scope too**: a reader
 does not inherit its source's scope, and a plain Year column filter on a
 reader renders (observed December 2026). A date-hierarchy Year filter on a
 reader failed with "Failed to execute semantic model request", so with a
-hierarchy Year `set` skips readers (`skippedReaders`, with a note) and `check`
-flags one that has it; say that those readers show every source year.
+hierarchy Year `set` skips readers (`skippedReaders`) and `check` flags one
+that has it. `readerFallback` then offers a whole-number Year column of the same
+model table: show the user `offer` and `wouldChange` (the reader visuals and the
+range) and change nothing until they agree; then run `set` with its `spec`
+(`readersOnly: true` scopes only readers), update and `check` (seen live:
+the reader rendered with the plain Year scope). If that Year column is hidden in
+the model, say Plan users cannot pick it, though the scope works. With several
+candidates (`choices`) ask which. With none (`refused`) say those readers show
+every source year; never put the hierarchy Year on them.
 Optional `"sheets": ["Review"]` limits a scope to named sheets, so a review can
 keep 2026 while its source keeps 2025-2026: run `set` once per scope and give
 `plan_acceptance` the list of scopes as `period`. An open default that
@@ -227,8 +276,8 @@ Acceptance is a check of what Update Definition saved. After each update:
 1. The update operation succeeded (`plan_chart.py update` waits for it).
 2. Read back once with `getdef`, then `plan_sheet.py check --body body.json
    --definition readback.json`: every sent part was kept. It tolerates what the
-   service adds or reorders on save (empty `cube/cube.json` and
-   `connectedPlanning/infobridge.json`, Blend list order) and what the editor adds
+   service adds or reorders on save (an empty `connectedPlanning/infobridge.json`
+   and other empty Plan-level parts, Blend list order) and what the editor adds
    when a sheet is opened (a `commentSettings.json` per sheet, `datasetRelations`
    on the model reference).
 3. `plan_planning.py check --definition readback.json`: grids, formulas and From
@@ -245,6 +294,7 @@ Acceptance is a check of what Update Definition saved. After each update:
    references, link filters and the saved Year scope, and lists `linkOrder` (the
    sheets that links read, upstream first). Exit 1 lists `problems`; exit 2 is
    invalid input.
+7. New app: `plan_acceptance.py defaults` (Application defaults above).
 
 Report the Plan, each sheet with its fields and columns, the period, and the
 checks that passed. A failed check is reported with its exact message; don't

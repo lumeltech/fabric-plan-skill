@@ -3,13 +3,13 @@
 > **PRE-MUTATION REQUIREMENTS GATE (mandatory)**
 > Before the write, the request must identify the workspace, the Plan, the
 > Planning sheet whose grid already has fields (or the grid you fill in the same
-> request), and for each column its kind and name. A Number input column also needs its
-> range (min and max; default 0 unless given); a percent input needs min, max and
-> default as fractions from 0 to 1. A select input needs its options. A formula column needs a formula
+> request), and for each column its kind and name. A Number input column's range
+> (min and max) is optional: none given = no limit, so don't ask; a percent
+> input needs min, max and default as fractions from 0 to 1. A select input needs its options. A formula column needs a formula
 > that uses only the grid's columns; a period formula (prior period, moving window,
 > year to date, roll-forward) also needs date fields on the grid's Columns. A From
 > Sheets column needs the source Planning sheet and the header of its column. If any
-> of these is missing or ambiguous, such as "add a budget column" with no range, a
+> of these is missing or ambiguous, such as a percent input with no range, a
 > formula naming a column the grid doesn't have, or a year-to-date column on a grid
 > with no date columns, ask one clarifying question and stop before any write. A request
 > that names them IS the confirmation: echo the Plan `displayName` + `id`, the
@@ -21,12 +21,13 @@
 > or checkbox), **formula** columns and
 > **From Sheets** columns (another grid's column) to a Planning grid that already has
 > fields (from the model or from `add-grid` in the same request). It never changes or
-> removes an existing column, never takes select options from a model column, never writes blend mappings or writeback destinations (input rules: `input-rules.md`), and
+> removes an existing column, never takes select options from a model column, never writes blend mappings (input rules: `input-rules.md`), and
 > never enters values into cells. Forecast
 > columns, inputs editable only when a formula holds and inputs anchored to
-> parent rows are in the Planning forecast reference in the SKILL.md index. Totals and conditional formatting
-> are a separate step (Planning format in the SKILL.md index); pass this body to
-> it so all go in one update.
+> parent rows are in the Planning forecast reference; attribute formulas,
+> opening/closing pairs, once-per-row columns and `repair-formulas` in formulas.md.
+> Totals and conditional formatting are a separate step (Planning format); pass
+> this body to it so all go in one update.
 >
 > **Permissions**: Update Definition needs read/write on the Plan and
 > `Item.ReadWrite.All`. No model query; uses the `az`
@@ -67,13 +68,10 @@ kinds). A percent input also gets
 (percent, one decimal). `pivotAssignments` don't change: new columns
 aren't model fields.
 
-> **Observed, not documented (Nov 2026).** On a probe Plan, an input column and a
-> formula column written this way were saved exactly as sent. In the editor the
-> input cells opened for editing and the formula computed (for example
-> `Actuals - Target`). In December 2026 an `average` input showed the average on
-> parent and total rows, and a `percent` input with default 0.1, min 0 and max 1
-> saved exactly and showed 10.0% in every cell and total: the grid shows the
-> stored value times 100, so 10 would show as 1,000.0%. The [Plan definition](https://learn.microsoft.com/rest/api/fabric/articles/item-management/definitions/plan-definition)
+> **Observed, not documented (Nov-Dec 2026).** On a probe Plan, input and formula
+> columns saved as sent; input cells opened for editing and formulas computed. An
+> `average` input averaged parent and total rows; a `percent` input (default 0.1,
+> min 0, max 1) showed 10.0%: stored value times 100, so 10 shows 1,000.0%. The [Plan definition](https://learn.microsoft.com/rest/api/fabric/articles/item-management/definitions/plan-definition)
 > reference lists `dataInput.json` but not these record shapes.
 
 ## The flow
@@ -113,12 +111,12 @@ aren't model fields.
 | `name` | all | The column header. Must differ from every column already in the grid |
 | `kind` | input | `number` (default), `text`, `longtext`, `select`, `multiselect`, `date`, `person` or `checkbox`. Every key below except `options` and `default` is for `number` only |
 | `options` | select, multiselect | **Required**: labels, or `{"label", "color": "#RRGGBB"}`; no repeats. Colours default to a fixed palette |
-| `min`, `max` | input | Numbers, decimals allowed (fractions 0 to 1 for `percent`). **Required**: an input with no range isn't verified yet |
-| `default` | input | Between `min` and `max` (default `0`; required for `percent`). select: one of its options (none if left out). checkbox: `true` or `false` (default `false`) |
+| `min`, `max` | input | Numbers, decimals allowed (fractions 0 to 1 for `percent`). Optional, each alone: left out = no limit (null; editor 2026-12-10). Required for `percent`. Never ask for a range the user didn't mention; say the column has no limit |
+| `default` | input | Between `min` and `max`; left out = `0`; required for `percent`. `null` = cells start blank (editor 2026-12-10): use it when blank must differ from 0 ("blank until hours are entered"). select: one of its options (none if left out). checkbox: `true` or `false` (default `false`) |
 | `total` | input | `sum` (default) or `average`: what parent rows and totals show |
 | `format` | input | Optional `percent`: shows the value with a % sign and one decimal; 0.1 shows 10.0% |
 | `distribute` | input | `true` (default): a value typed on a parent row is spread to its children |
-| `formula` | formula | An expression over the grid's columns, written as `[Column header]` |
+| `formula` | formula | An expression over the grid's columns, written as `[Column header]`. Add `"returns": "text"` if it returns labels |
 | `sheet`, `column` | fromSheet | The source Planning sheet and a column header on its grid (From Sheets columns) |
 
 Columns are appended in the order given, after the existing ones. A later column
@@ -140,7 +138,7 @@ can use an earlier one from the same request.
   variable: `var t = [Target]; t * 2`. `IF([Gap] = 0, …)` is refused; write
   `IF([Gap] == 0, …)`.
 - Use the grid's columns only, not model fields that aren't in the grid. To use a
-  model field, add it to the grid's Values first (`add-grid`).
+  model field, add it to Values first (`add-grid`); a row attribute: formulas.md.
 - A column can't use itself, except its own previous period:
   `[Closing].RELATIVE(-1)` (see Period formulas). A bare `[Closing]` inside
   Closing is refused.
@@ -238,19 +236,18 @@ the formula column fills when the sheet opens; don't quote values.
 |---|---|
 | `the grid has no fields yet` | Fill it with `add-grid` first, and pass its body as `--definition` |
 | `already has a column named …` | Pick another header |
-| `give 'min' and 'max'` | Ask the user for the input's range |
 | `needs min <= default <= max` / `must be a number` | Fix the range |
-| `fraction from 0 to 1` / `needs 'default' too` | A percent input stores fractions: 10% is 0.1. Ask for min, max and default |
+| `fraction from 0 to 1` / `needs 'min', 'max' and 'default'` | A percent input stores fractions: 10% is 0.1. Ask for min, max and default |
 | `'total' must be` / `'format' must be 'percent'` | Use `sum` or `average`; other number formats aren't supported yet |
 | `[X] is not a column of this grid` | Use a header from the list it prints, or add the field to Values first |
 | `is this column itself` / `only its own previous value` | Use `[Name].RELATIVE(-1)` with another column, as in the roll-forward pattern |
 | `steps through periods, but the grid has no column fields` / `… not a date hierarchy` | Ask which date fields to put on Columns; add them with `add-grid` on a new grid |
-| `'=' … compares; use '=='` | The message ends with the repaired formula; ask the user to confirm it, then use it |
-| `'type' must be 'input', 'formula', 'forecast' or 'fromSheet'` | For text, select, date, person or checkbox use `type` `input` with `kind` |
+| `'=' … compares; use '=='` | Ask the user to confirm the repaired formula the message ends with; saved formulas: `repair-formulas` |
+| `'type' must be 'input', 'formula', 'forecast' or 'fromSheet'` | Use `type` `input` with `kind` |
 | `needs 'options'` / `listed twice` / `is not one of the options` | Ask for the select's options (and default) |
 | `apply to number inputs only` | Totals, ranges, percent, spreading, conditions and anchors are for Number inputs |
 | `formulas can use Number columns only` | Formulas over non-number columns aren't supported yet |
-| `needs the same row and column fields` | Bind a grid whose rows and columns match, or are a leading part of the source's; other roll-ups (blend mapping) aren't supported |
+| `needs the same row and column fields` | Bind a grid whose rows and columns match, or are a leading part of the source's; other grains need a Blend, only when asked |
 | `has a leaf key` / `has a storage Context` | Roll up from a source without them, or give both grids the same fields |
 | `is itself a From Sheets column` / `already bound` | Bind the original source sheet; bind each source column once |
 | `update` exit `3` | Rerun with `--operation <id>`; never send it again |
@@ -275,8 +272,8 @@ the formula column fills when the sheet opens; don't quote values.
 ### Avoid
 
 - **Changing or removing an existing column,** or typing values into cells.
-- **Blend mappings or writeback**:
-  say they aren't supported yet. Allocation rules: `input-rules.md`.
+- **Blend mappings on a From Sheets column**: not supported. Allocation rules:
+  `input-rules.md`.
 - **Hand-edited `dataInput.json`, `manage_measures` or `aggregation_config`.**
 
 ## Examples
@@ -297,11 +294,12 @@ input from 0 to 500,000."
 **Flow:** `add-grid` (new sheet, Region, Actuals) → body1; `add-column` on body1
 with the input → body2; one update with body2; readback; `check`.
 
-### Example 3: ask for the range
+### Example 3: no range given
 
 **Prompt:** "Add a Budget input column to Planning 1."
 
-**Flow:** no range given. Send nothing; ask for the minimum and maximum (default 0).
+**Flow:** don't ask: `{"type": "input", "name": "Budget"}` (no limit,
+default 0); one update; readback; `check`. The answer says Budget has no limit.
 
 ### Example 4: a percent rate that averages
 
@@ -314,10 +312,10 @@ readback; `check`.
 
 ### Example 5: out of scope
 
-**Prompt:** "Add a long Comments column and write the inputs back to my warehouse."
+**Prompt:** "Add a long Comments column and copy the inputs into my warehouse."
 
-**Flow:** writeback isn't supported. Send nothing; say so, and offer the
-Comments column (`kind` `longtext`) on its own.
+**Flow:** add the Comments column (`kind` `longtext`); copying inputs to a
+warehouse is not supported: say so and send nothing for it.
 
 ### Example 6: year to date and a closing balance
 
@@ -340,10 +338,8 @@ fields (for example Year and Quarter) to put on the grid's Columns.
 
 **Prompt:** "Add a column that forecasts next quarter from the trend."
 
-**Flow:** trend forecasts aren't supported and only the period patterns above
-are verified. Send nothing; say so, and offer a Forecast column (actuals in
-closed periods, open periods blank; Planning forecast reference) or a
-moving-window column instead.
+**Flow:** trend forecasts aren't supported. Send nothing; say so, and offer a
+Forecast column (Planning forecast reference) or a moving-window column.
 
 ### Example 9: a column from another sheet
 

@@ -50,7 +50,19 @@ class TextSpecError(ValueError):
     pass
 
 
-def text_content(text: str, style: str = "title", color: str | None = None) -> str:
+FONTS = ("Arial",)  # opt-in; without a font the text box uses the editor's own font
+FONT_CSS = re.compile(r"font-family\s*:[^;]*;?\s*", re.I)
+
+
+def _font_css(font: str | None) -> str:
+    if font is None:
+        return ""
+    if font not in FONTS:
+        raise TextSpecError(f"font {font!r} is not supported; only {list(FONTS)} (leave it out for the editor's font)")
+    return f"font-family: {font};"
+
+
+def text_content(text: str, style: str = "title", color: str | None = None, font: str | None = None) -> str:
     """Serialized editor state for `text`; each line of `text` is one paragraph."""
     if style not in STYLES:
         raise TextSpecError(f"text style {style!r} is not one of {sorted(STYLES)}")
@@ -66,7 +78,8 @@ def text_content(text: str, style: str = "title", color: str | None = None) -> s
     blocks = []
     for i, line in enumerate(lines):
         px, bold, default_color = STYLES[style][min(i, len(STYLES[style]) - 1)]
-        css = f"font-size: {px}px;color: {color if color and i == 0 else default_color};line-height: 1.5;"
+        css = (f"{_font_css(font)}font-size: {px}px;color: {color if color and i == 0 else default_color};"
+               "line-height: 1.5;")
         run = {"detail": 0, "format": 1 if bold else 0, "mode": "normal", "style": css, "text": line,
                "type": "text", "version": 1}
         blocks.append({"children": [run], "direction": None, "format": "", "indent": 0, "type": "paragraph",
@@ -77,7 +90,7 @@ def text_content(text: str, style: str = "title", color: str | None = None) -> s
 
 def text_properties(spec: dict, position: dict, size: dict, layer: int, title: str) -> dict:
     """The `properties` object of a text box's properties.json."""
-    extra = set(spec) - {"type", "text", "style", "color", "title", "region", "position", "size"}
+    extra = set(spec) - {"type", "text", "style", "color", "font", "title", "region", "position", "size"}
     if extra:
         raise TextSpecError(f"a text box takes no {sorted(extra)} (text boxes have no model fields)")
     return {
@@ -89,7 +102,8 @@ def text_properties(spec: dict, position: dict, size: dict, layer: int, title: s
         "splitByCategory": {"pivotValueAssignments": [], "splitByCategoryAssignments": [],
                             "splitByCategoryItems": [], "splitByDelimiter": "-"},
         "superFilterAssignments": [],
-        "visualState": {"text": text_content(spec.get("text"), spec.get("style", "title"), spec.get("color"))},
+        "visualState": {"text": text_content(spec.get("text"), spec.get("style", "title"), spec.get("color"),
+                                             spec.get("font"))},
         "visualStyles": json.loads(json.dumps(VISUAL_STYLES)),
         "visualType": TEXT_VISUAL_TYPE,
     }
@@ -99,3 +113,31 @@ def plain_text(content: Any) -> str:
     """Read the words back out of a serialized editor state (for readback checks)."""
     root = json.loads(content)["root"] if isinstance(content, str) else content["root"]
     return "\n".join("".join(r.get("text", "") for r in b.get("children", [])) for b in root.get("children", []))
+
+
+def set_font(content: Any, font: str) -> tuple[str, int]:
+    """Give every run and paragraph of a saved text box `font` (other style settings kept).
+    Returns (new serialized state, number of runs changed). A missing or unsupported font is refused, so an
+    edit without one never strips the saved font."""
+    if font not in FONTS:
+        raise TextSpecError(f"font {font!r} is not supported; 'font' needs one of {list(FONTS)}")
+    css = _font_css(font)
+    state = json.loads(content) if isinstance(content, str) else None
+    if not isinstance(state, dict) or not isinstance(state.get("root"), dict):
+        raise TextSpecError("the text box's saved text is not the editor's rich-text state; it is not changed")
+    changed = 0
+
+    def visit(node: Any) -> None:
+        nonlocal changed
+        if isinstance(node, dict):
+            for key in ("style", "textStyle"):
+                if isinstance(node.get(key), str) and (key == "textStyle" or node.get("type") == "text"):
+                    restyled = css + FONT_CSS.sub("", node[key])
+                    if restyled != node[key]:
+                        node[key] = restyled
+                        changed += key == "style"
+            for child in node.get("children") or []:
+                visit(child)
+
+    visit(state["root"])
+    return json.dumps(state, separators=(",", ":"), ensure_ascii=False), changed

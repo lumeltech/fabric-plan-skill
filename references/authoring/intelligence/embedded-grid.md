@@ -26,6 +26,7 @@ no `--fields`; add `fields` as usual when it also holds a chart, table or Super 
 - [The flow](#the-flow)
 - [Move or resize an embedded grid](#move-or-resize-an-embedded-grid)
 - [Readback and check](#readback-and-check)
+- [Hide the Planning sheet behind a dashboard](#hide-the-planning-sheet-behind-a-dashboard)
 - [Refusals](#refusals)
 - [Must / Avoid](#must--avoid)
 - [Examples](#examples)
@@ -37,7 +38,7 @@ December 2026; the published schema does not describe it). The embedded grid
 rendered with the owner's exact values in Reading mode.
 
 - The **owner** Planning sheet keeps the grid and every part of it (`properties.json`,
-  `dataInput.json`, `writeback.json`) and its entry
+  `dataInput.json` and the rest) and its entry
   `{"isEmbedded": false, "visualId": "<grid id>", "visualType": "PLANNING"}`.
 - The **Intelligence** sheet registers the same id as
   `{"isEmbedded": true, "visualId": "<grid id>", "visualType": "PLANNING"}` and has no
@@ -98,6 +99,25 @@ and that no owner part was copied. Also run `python3 <skill>/scripts/plan_sheet.
 --body body.json --definition readback.json` to confirm every sent part was kept
 (the service may list the embedded grid first in the sheet's visuals; the check
 ignores that order). Report the Plan, the owner and target sheets and the region.
+
+## Hide the Planning sheet behind a dashboard
+
+When planners should work on the dashboard only, hide the owner Planning sheet:
+its grid keeps working on the dashboard, and hidden sheets drop off the tabs and
+the Home cards.
+
+```bash
+python3 <skill>/scripts/plan_sheet.py hide-owners --definition getdef.json --spec hide.json --out body.json
+```
+
+The spec is `{"dashboard": "Overview"}` (every Planning sheet whose grid that
+sheet shows) or `{"sheets": ["Sales Plan"]}`. Only `definition.json` changes
+(`isHidden: true`). It refuses a sheet that is not a Planning sheet and one whose
+grid is on no visible dashboard, and reports sheets already hidden and any tab
+navigator that would list hidden sheets (`destinationType.hidden` not false). The
+API cannot show a hidden sheet again (only the editor can): say so in the echo.
+Send one `plan_chart.py update`, read back with `getdef`, then `plan_sheet.py
+check --body body.json --definition readback.json`.
 
 ## Refusals
 

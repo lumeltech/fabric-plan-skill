@@ -25,7 +25,12 @@ def append_forms(existing: dict | None, configs: list[dict], source_id: str, req
     taken = {str(f.get("title", "")).casefold() for f in forms}
     report = []
     for request in requests:
-        if not isinstance(request, dict) or set(request) - {"name", "columns"}:
+        if isinstance(request, dict) and set(request) - {"name", "columns"}:
+            raise ChartSpecError(f"form options {sorted(set(request) - {'name', 'columns'})} are not supported yet "
+                                 "(descriptions, defaults, required fields, title, logo, message, label layout and "
+                                 "one entry per user are set in the editor); a form request takes name and "
+                                 "optional columns")
+        if not isinstance(request, dict):
             raise ChartSpecError("a form request needs name and optional columns (physical SQL column names)")
         name = request.get("name")
         if not isinstance(name, str) or not name.strip():

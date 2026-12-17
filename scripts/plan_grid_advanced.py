@@ -96,7 +96,9 @@ def time_levels(dimensions: list[dict], where: str, explicit: dict | None = None
     column name, or a refusal."""
     if not dimensions:
         raise ChartSpecError(f"{where}: a forecast needs a date hierarchy (such as Year > Quarter) on the grid's "
-                             "Columns, and this grid has no column fields")
+                             "Columns, and this grid has no column fields. Build the grid on a new Planning sheet "
+                             "with add-grid \"columns\": \"calendar\" (Year > Quarter > Month from the model's "
+                             "calendar table), then add the Forecast")
     explicit = explicit or {}
     keys = [str(d.get("externalKey") or "") for d in dimensions]
     unknown = sorted(set(explicit) - set(keys))
@@ -233,6 +235,83 @@ def forecast_record(spec: dict, columns: list[dict], column_id: str, visual_id: 
               "horizon": {"start": start.isoformat(), "end": end.isoformat()}, "timeLevels": levels,
               "verified": "saved and shown on a probe Plan (closed periods read-only actuals, open periods blank)"}
     return record, report
+
+
+EDIT_FORECAST_KEYS = {"sheet", "forecast", "closedThrough", "horizon", "columnTimeLevels"}
+EDIT_STATUS = ("built from the saved Forecast shape; moving an existing Forecast's dates is not yet saved through "
+               "the API or checked in the editor")
+
+
+def _saved_day(value: Any) -> date | None:
+    try:
+        return date.fromisoformat(value[:10]) if isinstance(value, str) and len(value) >= 10 else None
+    except ValueError:
+        return None
+
+
+def _offset(saved: Any, nominal: int) -> int:
+    """The saved boundary's distance from UTC midnight (the editor stores the author's local midnight); 0 if none."""
+    return saved - nominal if type(saved) is int and abs(saved - nominal) < 86400 else 0
+
+
+def edit_forecast(state: dict, data_input: dict | None, spec: dict, where: str = "edit-forecast") -> dict:
+    """Move an existing Forecast's last closed day and/or horizon (rolling the forecast on, or extending it
+    into later years) and mark the grid's column fields as time levels if they are not yet. Only the
+    Forecast's dates and the column fields' time-level flags change; every other setting is kept."""
+    unknown = set(spec) - EDIT_FORECAST_KEYS
+    if unknown:
+        raise ChartSpecError(f"{where}: unknown keys {sorted(unknown)}; allowed: {sorted(EDIT_FORECAST_KEYS)}")
+    name = spec.get("forecast")
+    records = [r for r in (data_input or {}).get("columns", [])
+               if "Forecast" in ((r.get("columnMeta") or {}).get("measure_type") or {})]
+    hits = [r for r in records if isinstance(name, str) and str(r.get("name", "")).strip().lower() == name.strip().lower()]
+    if len(hits) != 1:
+        raise ChartSpecError(f"{where}: 'forecast' must name one Forecast column of the grid; Forecast columns are "
+                             f"{[r.get('name') for r in records]}")
+    payload = hits[0]["columnMeta"]["measure_type"]["Forecast"]
+    period = payload.get("forecast_period") if isinstance(payload, dict) else None
+    if not isinstance(payload, dict) or not isinstance(period, dict):
+        raise ChartSpecError(f"{where}: the Forecast {name!r} has no saved forecast_period; it is not changed here")
+    start, end = _saved_day(period.get("start")), _saved_day(period.get("end"))
+    closed = _saved_day(payload.get("closed_period_till"))
+    if start is None or end is None:
+        raise ChartSpecError(f"{where}: the Forecast {name!r} horizon {period!r} is not in the saved date shape")
+    before = {"closedThrough": closed.isoformat() if closed else None,
+              "horizon": {"start": start.isoformat(), "end": end.isoformat()}}
+    horizon = spec.get("horizon", {})
+    if not isinstance(horizon, dict) or set(horizon) - {"start", "end"}:
+        raise ChartSpecError(f"{where}: 'horizon' must be {{\"start\": \"YYYY-MM-DD\", \"end\": \"YYYY-MM-DD\"}} "
+                             "(either or both)")
+    new_start = _iso_day(horizon["start"], "horizon.start", where) if "start" in horizon else start
+    new_end = _iso_day(horizon["end"], "horizon.end", where) if "end" in horizon else end
+    new_closed = _iso_day(spec["closedThrough"], "closedThrough", where) if "closedThrough" in spec else closed
+    if new_start > new_end:
+        raise ChartSpecError(f"{where}: the horizon starts after it ends ({new_start} > {new_end})")
+    if new_closed is not None and new_closed >= new_start:
+        raise ChartSpecError(f"{where}: 'closedThrough' {new_closed} must be before the horizon starts ({new_start}); "
+                             "to roll the forecast on, move horizon.start too")
+    levels = time_levels(state.get("columnDimensions") or [], where, explicit_levels(spec.get("columnTimeLevels"), where))
+    marked = all(d.get("isTimeDimension") is True and d.get("timeIntervalUnit") == level
+                 for d, level in zip(state["columnDimensions"], levels))
+    changed = (new_start, new_end, new_closed) != (start, end, closed)
+    if not changed and marked:
+        raise ChartSpecError(f"{where}: nothing to change: {name!r} already closes through {before['closedThrough']} "
+                             f"with horizon {before['horizon']} and the column fields are time levels")
+    if (new_start, new_end) != (start, end):
+        start_shift = _offset(period.get("start_utc"), _epoch(start))
+        end_shift = _offset(period.get("end_utc"), _epoch(end, last_second=True))
+        period.update(start=_midnight(new_start), end=_midnight(new_end), start_utc=_epoch(new_start) + start_shift,
+                      end_utc=_epoch(new_end, last_second=True) + end_shift)
+    if new_closed != closed:
+        payload["closed_period_till"] = _midnight(new_closed)
+    if not marked:
+        mark_time_axis(state, levels)
+    return {"forecast": hits[0].get("name"), "from": before,
+            "to": {"closedThrough": new_closed.isoformat() if new_closed else None,
+                   "horizon": {"start": new_start.isoformat(), "end": new_end.isoformat()}},
+            "timeAxis": levels if not marked else "already time levels",
+            "note": "periods show only if the model's date table has members for them",
+            "verified": EDIT_STATUS}
 
 
 def forecast_problems(state: dict, records: list[dict], where: str) -> list[str]:
@@ -488,3 +567,25 @@ def context_problems(props: dict, data_input: dict | None, where: str) -> list[s
         if unbound:
             problems.append(f"{where}: input columns {unbound} are not bound to the filter context")
     return problems
+
+
+# ---------------------------------------------------------------- Context fields of the grids on a dashboard
+
+def dashboard_context_fields(definition: dict, by_path: dict, sheet: dict) -> set[str]:
+    """Field ids (Table[Column]) of the storage Contexts of the Planning grids embedded on an Intelligence sheet."""
+    import base64
+    import json
+
+    owners = {str(v.get("visualId")).lower(): s for s in definition.get("sheets") or []
+              for v in s.get("workloadItemEntityVisuals") or [] if not v.get("isEmbedded")}
+    fields: set[str] = set()
+    for entry in sheet.get("workloadItemEntityVisuals") or []:
+        owner = owners.get(str(entry.get("visualId")).lower()) if entry.get("isEmbedded") else None
+        path = f"sheets/{owner['recordGuid']}/visuals/{entry['visualId']}/properties.json" if owner else None
+        if path not in by_path:
+            continue
+        props = json.loads(base64.b64decode(by_path[path]["payload"]).decode("utf-8")).get("properties") or {}
+        for reg in props.get("superFilterAssignments") or []:
+            if isinstance(reg, dict) and reg.get("isContextDimension") and reg.get("pivotAssignments"):
+                fields.add(str(reg["pivotAssignments"][0].get("id")))
+    return fields

@@ -5,6 +5,7 @@ The agent decides the chart type, the fields and the sheet. This script supplies
 everything else: the chart's saved visual state (from bundled assets captured from
 UI-made charts), the pivot assignments, the parts and the sheet registration.
 
+    plan_chart.py find --workspace-name <name> [--plan-name <name>]
     plan_chart.py create --workspace <id> --name <name> [--definition definition.json]
     plan_chart.py getdef --workspace <id> --plan <id> --out getdef.json
     plan_chart.py types [--family pie]
@@ -12,6 +13,7 @@ UI-made charts), the pivot assignments, the parts and the sheet registration.
     plan_chart.py add --definition getdef.json --fields fields.json --spec charts.json --out body.json
     plan_chart.py visuals --definition getdef.json [--sheet Overview]
     plan_chart.py edit --definition getdef.json --spec edit.json [--fields fields.json] --out body.json
+    plan_chart.py filters --definition getdef.json [--sheet Overview] [--out body.json]
     plan_chart.py update --workspace <id> --plan <id> --body body.json
     plan_chart.py rename --workspace <id> --plan <id> [--name <new name>] [--description <text>]
     plan_chart.py delete --workspace <id> --plan <id>
@@ -25,6 +27,8 @@ and a decomposition tree ({"type": "DECOMPOSITION_TREE", "levels": [...], "measu
 and takes "newSheet" instead of "sheet". Deleting a visual is refused: Update Definition keeps a visual that is
 left out (checked live, November 2026); it is deleted in the Plan editor.
 
+`find` lists workspaces (and that workspace's Plans) read-only and prints the ids whose display
+name matches, exactly or else ignoring case; the token stays in memory.
 `getdef` sends Get Definition exactly once, waits for the operation (honouring
 Retry-After), fetches its /result and saves it; it never sends a second request.
 `update` sends Update Definition exactly once and waits for its operation the same way.
@@ -48,10 +52,12 @@ import html
 import json
 import math
 import re
+import shutil
 import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
@@ -407,10 +413,27 @@ def model_reference(envelope: dict) -> dict:
             "workspaceId": ref["semanticModelWorkspaceId"], "workspaceName": ref.get("semanticModelWorkspaceName", "")}
 
 
+def _az_output(arguments: list[str]) -> str:
+    if sys.platform == "win32":
+        executable = shutil.which("az")
+        if not executable:
+            raise FileNotFoundError("Azure CLI executable 'az' was not found on PATH")
+        if Path(executable).suffix.lower() in (".bat", ".cmd"):
+            return subprocess.check_output(
+                subprocess.list2cmdline([executable, *arguments]), text=True, shell=True
+            )
+        command = [executable, *arguments]
+    else:
+        command = ["az", *arguments]
+    return subprocess.check_output(command, text=True)
+
+
 def _az_token() -> str:
     try:
-        return subprocess.check_output(["az", "account", "get-access-token", "--resource", PBI_RESOURCE,
-                                        "--query", "accessToken", "-o", "tsv"], text=True).strip()
+        return _az_output(["account", "get-access-token", "--resource", PBI_RESOURCE,
+                           "--query", "accessToken", "-o", "tsv"]).strip()
+    except FileNotFoundError as exc:
+        raise ChartSpecError(f"Azure CLI executable was not found ({exc}); install Azure CLI and ensure it is on PATH") from None
     except (OSError, subprocess.CalledProcessError) as exc:
         raise ChartSpecError(f"could not get a Power BI token from az ({exc}); ask the user to sign in to the Azure CLI") from None
 
@@ -432,14 +455,27 @@ def _execute_query(model: dict, query: str, token: str) -> list[dict]:
         raise ChartSpecError(f"model query failed before a response ({exc.reason}); check the network") from None
     except json.JSONDecodeError:
         raise ChartSpecError("model query returned a body that is not JSON") from None
-    results = (payload or {}).get("results") or [{}]
-    first = results[0] if isinstance(results[0], dict) else {}
+    if not isinstance(payload, dict):
+        raise ChartSpecError("model query returned an invalid response")
+    if payload.get("error"):
+        raise ChartSpecError(f"model query returned an incomplete response: {json.dumps(payload['error'])[:300]}")
+    results = payload.get("results")
+    if not isinstance(results, list) or len(results) != 1 or not isinstance(results[0], dict):
+        raise ChartSpecError("model query returned an invalid number of result sets")
+    first = results[0]
     if first.get("error"):
         raise ChartSpecError(f"model query was refused: {json.dumps(first['error'])[:300]}")
     tables = first.get("tables")
-    if not isinstance(tables, list) or not tables:
+    if not isinstance(tables, list) or len(tables) != 1:
         raise ChartSpecError("model query returned no table")
-    rows = tables[0].get("rows", []) if isinstance(tables[0], dict) else []
+    table = tables[0]
+    if not isinstance(table, dict):
+        raise ChartSpecError("model query returned an invalid table")
+    if table.get("error"):
+        raise ChartSpecError(f"model query returned an incomplete table: {json.dumps(table['error'])[:300]}")
+    rows = table.get("rows", [])
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        raise ChartSpecError("model query returned invalid rows")
     return [{k.strip("[]"): v for k, v in row.items()} for row in rows]
 
 
@@ -1494,6 +1530,9 @@ def add_charts(envelope: dict, spec: dict, assets: tuple[dict, dict] | None = No
     sheet_doc_changed = False
     for n, chart in enumerate(charts):
         chart_type = chart.get("type")
+        if set(chart) & CONTEXT_SCOPE_KEYS:
+            import plan_chart_links
+            raise ChartSpecError(f"chart {n + 1}: {plan_chart_links.CONTEXT_SCOPE_REFUSAL}")
         if chart_type == plan_embed.EMBED_TYPE:
             if canvas["unit"] == "pixel":
                 raise ChartSpecError(f"chart {n + 1}: this sheet's canvas is in pixels; an embedded grid was observed "
@@ -1611,10 +1650,13 @@ def add_charts(envelope: dict, spec: dict, assets: tuple[dict, dict] | None = No
                                                             title=chart.get("title"), subtitle=chart.get("subtitle"),
                                                             size=size, canvas_px=canvas["px"],
                                                             roles=tuple(a["bucketId"] for a in assignments))}
-        if linked:
+        if chart_type != TABLE_TYPE:
+            # One visible filter card per field on every chart and KPI card, as the editor saves them.
+            import plan_chart_links
             groupings = [a for a in assignments if a["dataRoleType"] == "Grouping"]
             properties["superFilterAssignments"] = [
                 plan_chart_links.field_filter(a, groupings, new_filter_id) for a in assignments]
+        if linked:
             if blend_ids:
                 import plan_blend
                 blend_doc = plan_blend._document(by_path)
@@ -1631,6 +1673,7 @@ def add_charts(envelope: dict, spec: dict, assets: tuple[dict, dict] | None = No
         if notes:
             entry["notes"] = notes
         report.append(entry)
+    _refuse_context_slicers(definition, {**by_path, **{p["path"]: p for p in new_parts}}, sheet, new_parts)
     out_parts = [by_path[p["path"]] for p in parts if p["path"] != "definition.json"
                  and not (sheet_doc_changed and p["path"] == sheet_path)] + new_parts
     if sheet_doc_changed:
@@ -1650,9 +1693,77 @@ def add_charts(envelope: dict, spec: dict, assets: tuple[dict, dict] | None = No
     return with_source({"definition": {"parts": out_parts}}, envelope), report
 
 
+def _refuse_context_slicers(definition: dict, by_path: dict, sheet: dict, new_parts: list[dict]) -> None:
+    """A new Super Filter on the storage Context field of a grid shown on the sheet is refused: the Context is
+    set on the grid. Charts get only their own filter cards: a grid's Context is never copied to them."""
+    import plan_grid_advanced
+    fields = plan_grid_advanced.dashboard_context_fields(definition, by_path, sheet)
+    if not fields:
+        return
+    for part in new_parts:
+        if not part["path"].endswith("/properties.json"):
+            continue
+        props = _decode(part).get("properties") or {}
+        if props.get("visualType") != SLICER_VISUAL_TYPE:
+            continue
+        clash = [a.get("id") for a in props.get("pivotAssignments") or [] if str(a.get("id")) in fields]
+        if clash:
+            raise ChartSpecError(f"{clash[0]} is the storage Context of the Planning grid on this sheet; it is "
+                                 "set on the grid (plan_planning.py format 'context'), not added as an ordinary "
+                                 "Super Filter. Offer a Super Filter on another field")
+
+
+def chart_filters(envelope: dict, sheet_ref: str | None = None, repair: bool = False,
+                  new_id=None) -> tuple[dict | None, list[dict], list[str]]:
+    """Check (repair=False) or reconcile (repair=True) the filter cards of every chart and KPI card, and list
+    Super Filters on a Context field of a grid shown on the same sheet (changed in the editor, never here).
+
+    Returns (Update Definition body or None, one report per chart, slicer problems). Only the charts'
+    properties.json change; a grid's storage Context is never copied to a chart.
+    """
+    import plan_chart_links
+    import plan_grid_advanced
+    new_id = new_id or new_filter_id
+    parts = [dict(p) for p in _parts(envelope)]
+    by_path = {p["path"]: p for p in parts}
+    definition = _decode(by_path["definition.json"])
+    try:
+        found = list(plan_chart_links.chart_parts(definition, by_path, sheet_ref))
+    except ValueError as exc:
+        raise ChartSpecError(str(exc)) from None
+    sheets = [s for s in definition.get("sheets") or [] if s.get("sheetType") == "REPORTING"
+              and (sheet_ref is None or sheet_ref in (s.get("displayName"), s.get("recordGuid")))]
+    slicers = [p for s in sheets for p in plan_chart_links.context_slicer_problems(
+        definition, by_path, s, plan_grid_advanced.dashboard_context_fields(definition, by_path, s))]
+    report, changed = [], {}
+    for sheet, visual_id, path, doc in found:
+        props = doc.setdefault("properties", {})
+        entry = {"sheet": sheet.get("displayName"), "visualId": visual_id, "type": props.get("chartType"),
+                 "title": _custom_title(props) or _layer_name(props),
+                 "problems": plan_chart_links.filter_problems(props)}
+        if repair and entry["problems"]:
+            before = json.dumps(doc, sort_keys=True)
+            try:
+                entry["cards"] = plan_chart_links.reconcile_cards(props, new_id)
+            except ValueError as exc:
+                raise ChartSpecError(f"{sheet.get('displayName')!r} visual {visual_id}: {exc}") from None
+            entry["remaining"] = plan_chart_links.filter_problems(props)
+            if json.dumps(doc, sort_keys=True) != before:
+                changed[path] = _encode(path, doc)
+        report.append(entry)
+    if not repair or not changed:
+        return None, report, slicers
+    out = [changed.get(p["path"], p) for p in parts]
+    return with_source({"definition": {"parts": out}}, envelope), report, slicers
+
+
 # ---------------------------------------------------------------- existing visuals (brownfield)
 
-EDIT_OPS = {"move", "resize", "place", "type", "title", "style", "field"}
+EDIT_OPS = {"move", "resize", "place", "type", "title", "style", "field", "font"}
+CONTEXT_SCOPE_KEYS = {"context", "scope", "embeddedSuperFilter", "followContext"}  # declined: see plan_chart_links
+CHART_FONT_REFUSAL = ("a chart's or KPI card's font is part of its chart style settings, which the chart rebuilds "
+                      "when it loads, so fonts on charts and KPI cards are not changed; text boxes, Planning grids "
+                      "and tab navigators can use Arial")
 REMOVE_WORDS = {"remove", "delete"}
 
 
@@ -1938,6 +2049,9 @@ def edit_visuals(envelope: dict, spec: dict, assets: tuple[dict, dict] | None = 
             obj = changed.get(path) or _decode(parts[index[path]])
             props = obj.setdefault("properties", {})
             kind = plan_navtree.kind_of(visual["registration"], props)
+            if kind == plan_navtree.NAVIGATOR_TYPE and op in ("font", "style"):
+                raise ChartSpecError(f"{where}: a Page Navigator can only be moved, resized or re-placed here; its "
+                                     "colours and font change with `plan_navtree.py style`")
             if kind and op not in {"move", "resize", "place"}:
                 what = "a Page Navigator" if kind == plan_navtree.NAVIGATOR_TYPE else f"a {kind} tree visual"
                 raise ChartSpecError(f"{where}: {what} can only be moved, resized or re-placed here; its levels, "
@@ -1958,6 +2072,17 @@ def edit_visuals(envelope: dict, spec: dict, assets: tuple[dict, dict] | None = 
                 state[KPI_KEY] = json.dumps(groups[KPI_KEY], separators=(",", ":"), ensure_ascii=False)
         elif op == "type":
             note = _change_type(where, props, edit.get("type"), bool(edit.get("reset")), base, types, canvas)
+        elif op == "font":
+            if props.get("visualType") != plan_text.TEXT_VISUAL_TYPE:
+                if props.get("visualType") == CHART_VISUAL_TYPE:
+                    raise ChartSpecError(f"{where}: {CHART_FONT_REFUSAL}")
+                raise ChartSpecError(f"{where}: 'font' changes a text box; this visual's font is not changed here")
+            try:
+                props["visualState"]["text"], runs = plan_text.set_font(
+                    (props.get("visualState") or {}).get("text"), edit.get("font"))
+            except plan_text.TextSpecError as exc:
+                raise ChartSpecError(f"{where}: {exc}") from None
+            note = f"font -> {edit.get('font')} ({runs} text runs)"
         elif op in ("style", "field"):
             if props.get("visualType") != SLICER_VISUAL_TYPE:
                 raise ChartSpecError(f"{where}: '{op}' changes a Super Filter (slicer); this visual is not one")
@@ -2056,8 +2181,10 @@ def _fabric_http(method: str, path: str, token: str, body: dict | None = None) -
 
 def _fabric_token() -> str:
     try:
-        return subprocess.check_output(["az", "account", "get-access-token", "--resource", FABRIC_RESOURCE,
-                                        "--query", "accessToken", "-o", "tsv"], text=True).strip()
+        return _az_output(["account", "get-access-token", "--resource", FABRIC_RESOURCE,
+                           "--query", "accessToken", "-o", "tsv"]).strip()
+    except FileNotFoundError as exc:
+        raise ChartSpecError(f"Azure CLI executable was not found ({exc}); install Azure CLI and ensure it is on PATH") from None
     except (OSError, subprocess.CalledProcessError) as exc:
         raise ChartSpecError(f"could not get a Fabric token from az ({exc}); ask the user to sign in to the Azure CLI") from None
 
@@ -2357,6 +2484,67 @@ def delete_plan(workspace_id: str, plan_id: str, token: str | None = None, http=
     return "deleted (readback 404)"
 
 
+def _list_all(http, path: str, token: str, what: str, max_pages: int = 200) -> list[dict]:
+    """Every item of a paged public list, following continuationToken on the same host."""
+    items: list[dict] = []
+    url = path
+    for _ in range(max_pages):
+        try:
+            status, _, payload = http("GET", url, token)
+        except FabricNetworkError as exc:
+            raise ChartSpecError(f"{what} got no response ({exc}); try again") from None
+        if status != 200:
+            raise _http_error(what, status, payload)
+        if not isinstance(payload, dict) or not isinstance(payload.get("value"), list):
+            raise ChartSpecError(f"{what} returned no list")
+        items += [v for v in payload["value"] if isinstance(v, dict)]
+        cont = payload.get("continuationToken")
+        if not cont:
+            return items
+        url = f"{path}{'&' if '?' in path else '?'}continuationToken={urllib.parse.quote(str(cont), safe='')}"
+    raise ChartSpecError(f"{what} has more than {max_pages} pages; give a more exact name")
+
+
+def _by_name(items: list[dict], name: str) -> list[dict]:
+    """Exact displayName matches; if none, case-insensitive ones."""
+    exact = [i for i in items if i.get("displayName") == name]
+    return exact or [i for i in items if str(i.get("displayName", "")).strip().lower() == name.strip().lower()]
+
+
+def find_items(workspace_name: str, plan_name: str | None = None, token: str | None = None, http=None) -> dict:
+    """Resolve a workspace name (and a Plan name in it) to ids with read-only list calls.
+
+    The token stays in memory. Returns {workspaces, plans, found} where `found` is true only when exactly one
+    workspace (and, when asked, exactly one Plan) matched.
+    """
+    if not isinstance(workspace_name, str) or not workspace_name.strip():
+        raise ChartSpecError("give --workspace-name")
+    http = http or _fabric_http
+    token = token if token is not None else _fabric_token()
+    spaces = _by_name(_list_all(http, "/v1/workspaces", token, "Listing workspaces"), workspace_name)
+    result: dict = {"workspaces": [{"id": w.get("id"), "displayName": w.get("displayName")} for w in spaces],
+                    "plans": [], "found": False}
+    if len(spaces) != 1:
+        result["note"] = ("no workspace has that name; check the spelling or ask the user" if not spaces else
+                          "more than one workspace has that name; ask the user which id")
+        return result
+    ws = str(spaces[0].get("id"))
+    if not GUID.match(ws):
+        raise ChartSpecError("Listing workspaces returned an item without a valid id")
+    plans = _list_all(http, f"/v1/workspaces/{ws}/plans", token, "Listing Plans")
+    if plan_name is not None:
+        plans = _by_name(plans, plan_name)
+    result["plans"] = [{"id": p.get("id"), "displayName": p.get("displayName")} for p in plans]
+    if plan_name is None:
+        result["found"] = True
+    elif len(plans) == 1:
+        result["found"] = True
+    else:
+        result["note"] = ("no Plan in that workspace has that name; the list above is empty" if not plans else
+                          "more than one Plan has that name; ask the user which id")
+    return result
+
+
 def describe_definition(envelope: dict) -> list[str]:
     """Short lines about the Plan for the agent: model binding and sheets."""
     parts = _parts(envelope)
@@ -2377,6 +2565,12 @@ def describe_definition(envelope: dict) -> list[str]:
 
 
 # ---------------------------------------------------------------- cli
+
+def cmd_find(args: argparse.Namespace) -> int:
+    result = find_items(args.workspace_name, args.plan_name)
+    print(json.dumps(result, indent=1))
+    return 0 if result["found"] else 1
+
 
 def cmd_getdef(args: argparse.Namespace) -> int:
     try:
@@ -2551,9 +2745,25 @@ def cmd_edit(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_filters(args: argparse.Namespace) -> int:
+    envelope = json.loads(Path(args.definition).read_text(encoding="utf-8"))
+    body, report, slicers = chart_filters(envelope, args.sheet, repair=bool(args.out))
+    if body is not None:
+        Path(args.out).write_text(json.dumps(body), encoding="utf-8")
+    open_problems = [e for e in report if (e.get("remaining") if args.out else e["problems"])]
+    print(json.dumps({"out": args.out if body is not None else None, "dryRun": not args.out, "charts": report,
+                      "contextSlicers": slicers}, indent=1))
+    return 1 if open_problems or slicers else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
+    find = sub.add_parser("find", help="read-only: resolve a workspace name, and a Plan name in it, to ids "
+                                       "(lists the workspace's Plans when no Plan name is given)")
+    find.add_argument("--workspace-name", required=True, help="the workspace's display name")
+    find.add_argument("--plan-name", help="the Plan's display name")
+    find.set_defaults(func=cmd_find)
     getdef = sub.add_parser("getdef", help="Get Definition of a Plan, sent once, and save the result")
     getdef.add_argument("--workspace", required=True, help="workspace id (GUID)")
     getdef.add_argument("--plan", required=True, help="Plan id (GUID)")
@@ -2617,6 +2827,12 @@ def main(argv: list[str] | None = None) -> int:
                       help="skip the model check for added charts (only when the model cannot be queried)")
     edit.add_argument("--out", required=True, help="where to write the Update Definition body")
     edit.set_defaults(func=cmd_edit)
+    flt = sub.add_parser("filters", help="check every chart's and KPI card's filter cards (offline); with "
+                                         "--out, add missing cards, drop stale generated ones and write the body")
+    flt.add_argument("--definition", required=True, help="Get Definition result JSON")
+    flt.add_argument("--sheet", help="only this Intelligence sheet (displayName or recordGuid)")
+    flt.add_argument("--out", help="where to write the Update Definition body (leave out to only check)")
+    flt.set_defaults(func=cmd_filters)
     args = parser.parse_args(argv)
     try:
         return args.func(args)

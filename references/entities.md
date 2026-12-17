@@ -20,11 +20,11 @@ For a sheet `recordGuid` of `{sheetId}` and a visual reference `visualId` of `{v
 | Scope | Path | Required |
 |---|---|---|
 | Plan | `definition.json`, `planProperties.json`, `.platform` | yes |
-| Plan | `connectedPlanning/infobridge.json` (Connected Planning), `cube/cube.json` (cube-based writeback) | when used |
+| Plan | `connectedPlanning/infobridge.json` (Connected Planning) | when used |
 | Sheet | `sheets/{sheetId}/sheet.json` | yes |
 | Sheet | `sheets/{sheetId}/commentSettings.json` | for PLANNING and POWERTABLE sheets |
 | Planning visual | `dataInput.json`, `properties.json` | yes |
-| Planning visual | `writeback.json`, `insertRows.json`, `scenarios.json`, `modelTemplate.json` | no |
+| Planning visual | `insertRows.json`, `scenarios.json`, `modelTemplate.json` | no |
 | PowerTable visual | `columnConfigs.json`, `properties.json`, `source.json`, `sourceSettings.json` | yes |
 | PowerTable visual | `approvals.json`, `automations.json`, `forms.json` | no |
 | Intelligence visual | `properties.json` | yes |

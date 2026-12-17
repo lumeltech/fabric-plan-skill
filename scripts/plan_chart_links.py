@@ -1,8 +1,17 @@
-"""Source-aware numeric Planning bindings for new Intelligence column charts."""
+"""Filter cards for Intelligence charts, numeric Planning bindings for new column charts, Context-slicer checks.
+
+Every chart and KPI card gets one visible filter card per field (`superFilterAssignments`), matched on
+source, query, bucket, role and aggregation, never on the name. A grid's storage Context is never copied to a
+chart (a hidden Context filter on a chart did not scope it in the editor), and a Super Filter on a Context
+field of a grid shown on the sheet is refused.
+"""
 
 from __future__ import annotations
 
+import base64
 import copy
+import json
+from typing import Any
 
 
 def field_filter(assignment: dict, groupings: list[dict], new_id) -> dict:
@@ -114,6 +123,8 @@ def prepare(envelope: dict, chart_type: str, fields: list, catalog: dict, types:
 
 
 def map_blends(document: dict, blend_ids: list[str], visual: str, assignments: list[dict]) -> None:
+    import plan_chart as chart
+
     axes = [a["id"] for a in assignments if a["dataRoleType"] == "Grouping"]
     mappings = []
     for ident in set(blend_ids):
@@ -153,3 +164,134 @@ def filter_problems(props: dict) -> list[str]:
                 or matches[0].get("filterLevel") != "visual"):
             problems.append(f"chart filter binding/grain missing or inconsistent for {field.get('id')!r}")
     return problems
+
+
+# ---------------------------------------------------------------- filter cards on every chart (F26)
+
+CARD_IDENTITY = ("id", "sourceId", "sourceType", "visualId", "queryId", "bucketId",
+                 "columnType", "dataRoleType", "aggregationType")
+
+
+def identity(a: dict) -> tuple:
+    """What makes two assignments the same field: source, query, bucket, role and aggregation, never the name."""
+    return tuple(a.get(key) for key in CARD_IDENTITY)
+
+
+def model_chart(props: dict) -> bool:
+    """A chart or KPI card (visualType 50) with fields; tables, trees, slicers and text are other visuals."""
+    return props.get("visualType") == 50 and bool(props.get("chartType")) and bool(props.get("pivotAssignments"))
+
+
+def _generated(card: Any) -> bool:
+    return isinstance(card, dict) and card.get("isDefault") is True and not card.get("isContextDimension")
+
+
+def _leaf(card: dict) -> dict | None:
+    """The field a generated card is for: its one measure (a measure card) or its one field."""
+    assigned = [a for a in card.get("pivotAssignments") or [] if isinstance(a, dict)]
+    leaves = [a for a in assigned if a.get("dataRoleType") == "Measure"] if card.get("isDefaultMeasure") else assigned
+    return leaves[0] if len(leaves) == 1 else None
+
+
+def _label(a: dict) -> str:
+    return str(a.get("customName") or a.get("name") or a.get("columnName") or a.get("id"))
+
+
+def reconcile_cards(props: dict, new_id) -> dict:
+    """Give every chart field one visible card and drop stale generated ones (in place).
+
+    A field keeps its matching card (its id, settings and any saved selection); the card's own copy of the
+    field and of the chart's groupings is refreshed. A generated card whose field left the chart is dropped
+    when it holds no selection, and kept (reported) when it does. Context and hand-made cards are kept.
+    """
+    fields = [a for a in props.get("pivotAssignments") or [] if isinstance(a, dict)]
+    groupings = [a for a in fields if a.get("dataRoleType") == "Grouping"]
+    cards = props.get("superFilterAssignments")
+    if cards is not None and not isinstance(cards, list):
+        raise ValueError("the chart's saved superFilterAssignments is not a list; it is not changed")
+    cards = list(cards or [])
+    report = {"added": [], "updated": [], "shown": [], "dropped": [], "keptWithSelection": []}
+    used: set[int] = set()
+    for field in fields:
+        measure = field.get("dataRoleType") == "Measure"
+        hits = [i for i, c in enumerate(cards) if i not in used and _generated(c)
+                and bool(c.get("isDefaultMeasure")) is measure and _leaf(c) is not None
+                and identity(_leaf(c)) == identity(field)]
+        if not hits:
+            cards.append(field_filter(field, groupings, new_id))
+            used.add(len(cards) - 1)
+            report["added"].append(_label(field))
+            continue
+        keep = next((i for i in hits if cards[i].get("filter")), hits[0])
+        used.add(keep)
+        card = cards[keep] = copy.deepcopy(cards[keep])
+        expected = copy.deepcopy((groupings if measure else []) + [field])
+        if [identity(a) for a in card.get("pivotAssignments") or []] != [identity(a) for a in expected]:
+            report["updated"].append(_label(field))
+        card["pivotAssignments"] = expected
+        # filter_problems needs the generated-card flags as saved booleans; an older save can lack
+        # isDefaultMeasure on a field card, which matched here but never converged there.
+        card["isDefault"], card["isDefaultMeasure"] = True, measure
+        configuration = card.setdefault("configuration", {})
+        if configuration.get("hide") is not False:
+            configuration["hide"] = False
+            report["shown"].append(_label(field))
+        card["filterLevel"] = "visual"
+    kept = []
+    for i, card in enumerate(cards):
+        if i in used or not _generated(card):
+            kept.append(card)
+        elif card.get("filter"):
+            kept.append(card)
+            report["keptWithSelection"].append(_label(_leaf(card) or {}))
+        else:
+            report["dropped"].append(_label(_leaf(card) or {}))
+    props["superFilterAssignments"] = kept
+    return report
+
+
+def chart_parts(definition: dict, by_path: dict, sheet_ref: str | None = None):
+    """(sheet, visual id, path, document) of every model chart and KPI card on the Intelligence sheets."""
+    sheets = [s for s in definition.get("sheets") or [] if s.get("sheetType") == "REPORTING"]
+    if sheet_ref is not None:
+        sheets = [s for s in sheets if sheet_ref in (s.get("displayName"), s.get("recordGuid"))]
+        if len(sheets) != 1:
+            raise ValueError(f"sheet {sheet_ref!r} is not exactly one Intelligence sheet")
+    for sheet in sheets:
+        for entry in sheet.get("workloadItemEntityVisuals") or []:
+            if entry.get("isEmbedded"):
+                continue
+            path = f"sheets/{sheet['recordGuid']}/visuals/{entry.get('visualId')}/properties.json"
+            if path not in by_path:
+                continue
+            doc = json.loads(base64.b64decode(by_path[path]["payload"]).decode("utf-8"))
+            if model_chart(doc.get("properties") or {}):
+                yield sheet, entry["visualId"], path, doc
+
+
+# ---------------------------------------------------------------- Context fields on a dashboard
+
+CONTEXT_SCOPE_REFUSAL = ("a chart or KPI card scoped to the embedded grid's storage Context is not supported: a "
+                         "probe Plan with the Context saved as a hidden chart filter still showed all members in the "
+                         "editor. Build that card in the editor, or say the card shows every member")
+
+
+def context_slicer_problems(definition: dict, by_path: dict, sheet: dict, fields: set[str]) -> list[str]:
+    """Super Filters on a sheet that filter, or hold a saved selection on, a Context field of a grid shown there.
+    A Context is set on the grid, never as an ordinary slicer; these are changed in the editor, not here."""
+    out = []
+    for entry in sheet.get("workloadItemEntityVisuals") or []:
+        path = f"sheets/{sheet['recordGuid']}/visuals/{entry.get('visualId')}/properties.json"
+        if entry.get("isEmbedded") or path not in by_path:
+            continue
+        props = json.loads(base64.b64decode(by_path[path]["payload"]).decode("utf-8")).get("properties") or {}
+        if props.get("visualType") != 60:
+            continue
+        used = {str(a.get("id")) for a in props.get("pivotAssignments") or [] if isinstance(a, dict)}
+        used |= {str(dto["columnIds"][0]) for dto in (props.get("visualState") or {}).get("slicerFilterAssignments") or []
+                 if isinstance(dto, dict) and isinstance(dto.get("columnIds"), list) and dto["columnIds"]}
+        for field in sorted(used & fields):
+            out.append(f"Super Filter {entry.get('visualId')} on {sheet.get('displayName')!r} filters {field}, the "
+                       "storage Context of the grid shown there; a Context is set on the grid, not as a slicer "
+                       "(change the slicer in the editor)")
+    return out
