@@ -1,7 +1,11 @@
-# Microsoft Fabric Plan CLI skill
+# Microsoft Fabric Plan CLI skill by Lumel
 
-A standalone Copilot skill for creating, editing, validating, and narrating
-Microsoft Fabric Plan items.
+A standalone Copilot skill maintained by [Lumel](https://lumel.com/) for
+creating, editing, validating, and narrating Microsoft Fabric Plan items.
+
+This is not an official Microsoft repository or product. Lumel is a Microsoft
+partner; see [Microsoft's announcement about its collaboration with
+Lumel](https://www.microsoft.com/en-us/microsoft-fabric/blog/2024/12/04/planning-in-microsoft-fabric-a-shared-vision-through-collaboration-with-lumel/).
 
 ## Contents
 
@@ -39,7 +43,7 @@ Clone this repository as `plan-cli` inside the skill directory used by your
 Copilot-compatible client:
 
 ```bash
-git clone <repository-url> .github/skills/plan-cli
+git clone https://github.com/lumeltech/fabric-plan-skill.git .github/skills/plan-cli
 ```
 
 For another client, use its documented skills directory while preserving the
@@ -75,9 +79,9 @@ python3 -m unittest discover -s tests
 
 Authoring commands acquire their own token and perform Fabric REST API writes.
 Review the generated definition and target workspace before running an
-authoring operation. Every Fabric API request includes the required
-`x-ms-fabric-skill: plan-cli` attribution header.
+authoring operation. The skill requires the `x-ms-fabric-skill: plan-cli`
+attribution header on every Fabric API request.
 
 ## License
 
-MIT. See [`LICENSE`](LICENSE).
+MIT. Copyright (c) 2026 Lumel Technologies Inc. See [`LICENSE`](LICENSE).
